@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "muqqo",
+  "version": "${version}",
+  "name": "Muqqo Client",
+  "description": "Ozellestirilebilir HUD, aclik bilgisi ve tema.",
+  "environment": "client",
+  "mixins": ["muqqo.mixins.json"],
+  "entrypoints": { "client": ["com.muqqo.client.MuqqoClient"] },
+  "depends": { "fabricloader": ">=0.20.1", "minecraft": "26.1.2", "java": ">=25", "fabric-api": "*" }
+}
