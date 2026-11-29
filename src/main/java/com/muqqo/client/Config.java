@@ -25,6 +25,16 @@ public final class Config {
     public int mapSize = 128;
     public int previewColor = 0xC0202030;
 
+    public boolean foodPreview = true;
+    public boolean pvpHud = true;
+    public boolean pvpArmor = true;
+    public boolean pvpOffhand = true;
+    public boolean pvpEffects = true;
+    public int pvpX = 4;
+    public int pvpY = 40;
+    // 0 = every slot, 1 = merged total, 2 = merged stacks + rest
+    public int shulkerCountMode = 0;
+
     public int hudX = 4;
     public int hudY = 4;
     // Offsets from the default spot above the hunger bar

@@ -53,10 +53,13 @@ public class SettingsScreen extends Screen {
         number(right, 162, "Çubuk Y", c.satY, v -> c.satY = v);
 
         addRenderableWidget(Button.builder(Component.literal("Tamam"), b -> onClose())
-                .bounds(width / 2 + 5, 232, 150, 20).build());
+                .bounds(width / 2 + 55, 232, 100, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Kaynak paketleri"),
                         b -> minecraft.setScreen(new PackScreen(this)))
-                .bounds(width / 2 - 155, 232, 150, 20).build());
+                .bounds(width / 2 - 155, 232, 100, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("PvP HUD ve ekler"),
+                        b -> minecraft.setScreen(new PvpScreen(this)))
+                .bounds(width / 2 - 50, 232, 100, 20).build());
     }
 
     private void toggle(int x, int y, String name, BooleanSupplier get, Consumer<Boolean> set) {

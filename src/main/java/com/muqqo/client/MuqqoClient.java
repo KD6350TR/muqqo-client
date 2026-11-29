@@ -12,6 +12,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.food.FoodProperties;
 
@@ -38,9 +39,19 @@ public class MuqqoClient implements ClientModInitializer {
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("info"), Hud::info);
 
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("pvp"), PvpHud::render);
+
+        // Drop the vanilla item list from shulker tooltips since the grid already shows it
+        ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
+            if (!Previews.replacesShulkerText(stack)) return;
+            lines.removeIf(line -> line.getContents() instanceof TranslatableContents text
+                    && text.getKey().startsWith("item.container."));
+        });
+
         // Step aside if the real AppleSkin is installed
         if (!FabricLoader.getInstance().isModLoaded("appleskin")) {
             HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("saturation"), Hud::saturation);
+            HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("food_preview"), FoodPreview::render);
             ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
                 if (!Config.INSTANCE.foodTooltip) return;
                 FoodProperties food = stack.get(DataComponents.FOOD);

@@ -35,7 +35,7 @@ public final class Previews {
             if (contents != null) {
                 List<ItemStack> items = new ArrayList<>();
                 for (ItemStackTemplate template : contents.nonEmptyItems()) items.add(template.create());
-                if (!items.isEmpty()) return Optional.of(new Shulker(items));
+                if (!items.isEmpty()) return Optional.of(new Shulker(c.shulkerCountMode == 0 ? items : merge(items)));
             }
         }
 
@@ -47,6 +47,34 @@ public final class Previews {
             }
         }
         return Optional.empty();
+    }
+
+    static boolean replacesShulkerText(ItemStack stack) {
+        return Config.INSTANCE.shulkerPreview && !FabricLoader.getInstance().isModLoaded("shulkerboxtooltip")
+                && stack.getItem() instanceof BlockItem block && block.getBlock() instanceof ShulkerBoxBlock;
+    }
+
+    // Identical items share one cell; the cell's count is the total
+    private static List<ItemStack> merge(List<ItemStack> items) {
+        List<ItemStack> merged = new ArrayList<>();
+        outer:
+        for (ItemStack item : items) {
+            for (ItemStack other : merged) {
+                if (ItemStack.isSameItemSameComponents(item, other)) {
+                    other.setCount(other.getCount() + item.getCount());
+                    continue outer;
+                }
+            }
+            merged.add(item.copy());
+        }
+        return merged;
+    }
+
+    private static String countText(ItemStack stack) {
+        int count = stack.getCount();
+        int max = stack.getMaxStackSize();
+        if (Config.INSTANCE.shulkerCountMode != 2 || max == 1 || count < max) return Integer.toString(count);
+        return count / max + "s" + (count % max == 0 ? "" : "+" + count % max);
     }
 
     static ClientTooltipComponent client(TooltipComponent component) {
@@ -73,7 +101,18 @@ public final class Previews {
                 int ix = x + 3 + i % 9 * 18;
                 int iy = y + 3 + i / 9 * 18;
                 g.item(items.get(i), ix, iy);
-                g.itemDecorations(font, items.get(i), ix, iy);
+                ItemStack item = items.get(i);
+                // An empty label keeps the durability bar but hides the vanilla number
+                g.itemDecorations(font, item, ix, iy, "");
+                if (item.getCount() > 1) {
+                    String text = countText(item);
+                    float scale = Math.min(1f, 17f / font.width(text));
+                    g.pose().pushMatrix();
+                    g.pose().translate(ix + 17 - font.width(text) * scale, iy + 17 - 8 * scale);
+                    g.pose().scale(scale, scale);
+                    g.text(font, text, 0, 0, 0xFFFFFFFF, true);
+                    g.pose().popMatrix();
+                }
             }
         }
     }
