@@ -35,6 +35,9 @@ public final class Config {
     // 0 = every slot, 1 = merged total, 2 = merged stacks + rest
     public int shulkerCountMode = 0;
 
+    public boolean limitUnfocused = true;
+    public int unfocusedFps = 15;
+
     public int hudX = 4;
     public int hudY = 4;
     // Offsets from the default spot above the hunger bar

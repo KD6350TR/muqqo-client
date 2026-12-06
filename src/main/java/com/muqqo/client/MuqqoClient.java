@@ -2,6 +2,7 @@ package com.muqqo.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -20,6 +21,7 @@ public class MuqqoClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        ClientLifecycleEvents.CLIENT_STOPPING.register(Perf::restore);
 
         KeyMapping.Category category = KeyMapping.Category.register(id("main"));
         KeyMapping settings = KeyMappingHelper.registerKeyMapping(new KeyMapping(
@@ -28,6 +30,7 @@ public class MuqqoClient implements ClientModInitializer {
                 "key.muqqo.hud", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            Perf.tick(client);
             while (settings.consumeClick()) client.setScreen(new SettingsScreen(client.screen));
             while (toggle.consumeClick()) {
                 Config.INSTANCE.hud = !Config.INSTANCE.hud;
