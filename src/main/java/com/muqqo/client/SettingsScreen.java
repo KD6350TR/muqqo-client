@@ -2,10 +2,9 @@ package com.muqqo.client;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -14,7 +13,9 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
+// Settings menu. Everything is drawn by hand (neon glass look) and clicks are handled in this class.
 public class SettingsScreen extends Screen {
     private enum Tab {
         GENEL("Genel"), KONUM("Konum"), RENKLER("Renkler"), ONIZLEME("Önizleme"),
@@ -28,8 +29,8 @@ public class SettingsScreen extends Screen {
     }
 
     private record Label(String text, int x, int y, int color) {}
-    private record Swatch(int x, int y, IntSupplier color) {}
     private record Theme(String name, int text, int background, int accent, int saturation, int gui, int preview) {}
+    private record Target(String name, IntSupplier get, IntConsumer set, int original) {}
 
     private static final Theme[] THEMES = {
             new Theme("Koyu", 0xFFFFFFFF, 0x90000000, 0xFF55FFAA, 0xFFFFCC00, 0xE0101018, 0xC0202030),
@@ -37,51 +38,78 @@ public class SettingsScreen extends Screen {
             new Theme("Neon", 0xFFFFFFFF, 0xA0000000, 0xFFFF2BD6, 0xFF39FF14, 0xE01A0524, 0xC02A0A3A),
             new Theme("Gül", 0xFFFFF1F5, 0x90301020, 0xFFFB7185, 0xFFFDBA74, 0xE02A1020, 0xC03A1A2E)
     };
+    private static final int[] PALETTE = {
+            0xFFFF2BD6, 0xFF8B5CF6, 0xFF38BDF8, 0xFF22D3EE,
+            0xFF39FF14, 0xFF55FFAA, 0xFFFFCC00, 0xFFFB7185
+    };
     private static final String[] COUNT_MODES = {"Slot slot", "Toplam", "Stack + artan"};
-    private static final int SIDE = 92;
-    private static final int ROW = 24;
+
+    private static final int SIDE = 88;
+    private static final int ROW = 22;
+    private static final int WHEEL_CELLS = 22;   // wheel radius in 2px cells
+    private static final int WHEEL_R = WHEEL_CELLS * 2;
+    private static final int MW = 260;
+    private static final int MH = 164;
+    private static final int TEXT = 0xFFE6E8F0;
+    private static final int MUTED = 0xFF9AA0A6;
 
     private static Tab current = Tab.GENEL;
+    private static int[][] wheelColors;
 
     private final Screen parent;
     private final List<Label> labels = new ArrayList<>();
-    private final List<Swatch> swatches = new ArrayList<>();
-    private int px, py, pw, ph;   // panel
-    private int cx, cy, cw;       // content area
-    private int row;
-    private int noteLines;
+    private final List<Ctl> ctls = new ArrayList<>();
+    private Ctl dragging;
+    private int mouseXs, mouseYs;
+    private int px, py, pw, ph;        // panel
+    private int cardX, cardY, cardW, cardH;
+    private int cx, cy, cw;            // content inside the card
+    private int row, noteLines;
     private String status = "";
+
+    // color picker state
+    private Target editing;
+    private float hue, sat, val, alp = 1f;
+    private int pickDrag;              // 0 none, 1 wheel, 2 brightness, 3 alpha
+    private EditBox hexBox;
+    private boolean updatingHex;
+    private int mx0, my0;
 
     public SettingsScreen(Screen parent) {
         super(Component.literal("Muqqo Client"));
         this.parent = parent;
     }
 
+    // ---------------------------------------------------------------- layout
+
     @Override
     protected void init() {
-        Config c = Config.INSTANCE;
         labels.clear();
-        swatches.clear();
+        ctls.clear();
+        dragging = null;
+        pickDrag = 0;
         row = 0;
         noteLines = 0;
+        hexBox = null;
 
-        pw = Math.min(width - 16, 430);
-        ph = Math.min(height - 16, 252);
+        pw = Math.min(width - 16, 440);
+        ph = Math.min(height - 16, 256);
         px = (width - pw) / 2;
         py = (height - ph) / 2;
-        cx = px + SIDE + 12;
-        cw = pw - SIDE - 22;
-        cy = py + 36;
+        cardX = px + SIDE + 16;
+        cardY = py + 38;
+        cardW = pw - SIDE - 24;
+        cardH = ph - 38 - 36;
+        cx = cardX + 10;
+        cw = cardW - 20;
+        cy = cardY + 8;
+        mx0 = px + (pw - MW) / 2;
+        my0 = py + (ph - MH) / 2;
 
-        int ty = py + 34;
+        Config c = Config.INSTANCE;
+        int ty = py + 40;
         for (Tab tab : Tab.values()) {
-            Component text = tab == current
-                    ? Component.literal("› " + tab.label).withColor(c.accentColor & 0xFFFFFF)
-                    : Component.literal(tab.label);
-            addRenderableWidget(Button.builder(text, b -> {
-                current = tab;
-                rebuildWidgets();
-            }).bounds(px + 6, ty, SIDE - 6, 20).build());
+            ctls.add(new TabCtl(px + 8, ty, SIDE, 20, tab));
             ty += 22;
         }
 
@@ -95,12 +123,12 @@ public class SettingsScreen extends Screen {
                 toggle("Yemek önizleme", () -> c.foodPreview, v -> c.foodPreview = v);
             }
             case KONUM -> {
-                slider("Bilgi kutusu X", 0, 400, c.hudX, v -> c.hudX = v);
-                slider("Bilgi kutusu Y", 0, 300, c.hudY, v -> c.hudY = v);
-                slider("Doygunluk X", -60, 60, c.satX, v -> c.satX = v);
-                slider("Doygunluk Y", -60, 60, c.satY, v -> c.satY = v);
-                slider("PvP HUD X", 0, 400, c.pvpX, v -> c.pvpX = v);
-                slider("PvP HUD Y", 0, 300, c.pvpY, v -> c.pvpY = v);
+                slider("Bilgi kutusu X", 0, 400, () -> c.hudX, v -> c.hudX = v);
+                slider("Bilgi kutusu Y", 0, 300, () -> c.hudY, v -> c.hudY = v);
+                slider("Doygunluk X", -60, 60, () -> c.satX, v -> c.satX = v);
+                slider("Doygunluk Y", -60, 60, () -> c.satY, v -> c.satY = v);
+                slider("PvP HUD X", 0, 400, () -> c.pvpX, v -> c.pvpX = v);
+                slider("PvP HUD Y", 0, 300, () -> c.pvpY, v -> c.pvpY = v);
             }
             case RENKLER -> {
                 themes();
@@ -116,11 +144,11 @@ public class SettingsScreen extends Screen {
                 toggle("Harita önizleme", () -> c.mapPreview, v -> c.mapPreview = v);
                 int y = nextRow();
                 label("Shulker sayısı", y);
-                addRenderableWidget(Button.builder(countMode(), b -> {
-                    c.shulkerCountMode = Math.floorMod(c.shulkerCountMode + 1, COUNT_MODES.length);
-                    b.setMessage(countMode());
-                }).bounds(cx + cw - 110, y, 110, 20).build());
-                slider("Harita boyu", 32, 256, c.mapSize, v -> c.mapSize = v);
+                ctls.add(new NeonButton(cx + cw - 110, y, 110, 18,
+                        () -> COUNT_MODES[Math.floorMod(c.shulkerCountMode, COUNT_MODES.length)],
+                        () -> c.shulkerCountMode = Math.floorMod(c.shulkerCountMode + 1, COUNT_MODES.length),
+                        false, 0));
+                slider("Harita boyu", 32, 256, () -> c.mapSize, v -> c.mapSize = v);
             }
             case PVP -> {
                 toggle("PvP HUD", () -> c.pvpHud, v -> c.pvpHud = v);
@@ -131,7 +159,7 @@ public class SettingsScreen extends Screen {
             }
             case PERFORMANS -> {
                 toggle("Arka planda FPS düşür", () -> c.limitUnfocused, v -> c.limitUnfocused = v);
-                slider("Arka plan FPS", 10, 60, c.unfocusedFps, v -> c.unfocusedFps = v);
+                slider("Arka plan FPS", 10, 60, () -> c.unfocusedFps, v -> c.unfocusedFps = v);
                 presets();
                 note("Hazır ayarlar çizim ve simülasyon mesafesini,");
                 note("varlık mesafesini, biyom geçişini ve gölgeleri değiştirir.");
@@ -140,72 +168,68 @@ public class SettingsScreen extends Screen {
             case PAKETLER -> {
                 int y = nextRow();
                 label("Modrinth", y);
-                addRenderableWidget(Button.builder(Component.literal("Kaynak paketi ara"),
-                        b -> minecraft.setScreen(new PackScreen(this))).bounds(cx + cw - 150, y, 150, 20).build());
+                ctls.add(new NeonButton(cx + cw - 150, y, 150, 18, () -> "Kaynak paketi ara",
+                        () -> minecraft.setScreen(new PackScreen(this)), false, 0));
                 note("İndirilen paketi Ayarlar > Kaynak Paketleri'nden etkinleştir.");
             }
         }
 
-        addRenderableWidget(Button.builder(Component.literal("Tamam"), b -> onClose())
-                .bounds(px + pw - 86, py + ph - 26, 80, 20).build());
-    }
+        ctls.add(new NeonButton(px + pw - 96, py + ph - 28, 80, 20, () -> "Tamam", this::onClose, true, 0));
 
-    // ---- row helpers ----
+        if (editing != null) {
+            int rx = mx0 + 154;
+            hexBox = new EditBox(font, rx, my0 + 68, 92, 18, Component.literal("hex"));
+            hexBox.setMaxLength(8);
+            hexBox.setValue(String.format("%08X", currentArgb()));
+            hexBox.setResponder(text -> {
+                if (updatingHex || !text.matches("[0-9a-fA-F]{8}")) return;
+                int argb = Integer.parseUnsignedInt(text, 16);
+                loadHsv(argb);
+                editing.set().accept(argb);
+            });
+            addRenderableWidget(hexBox);
+        }
+    }
 
     private int nextRow() {
         return cy + row++ * ROW;
     }
 
     private void label(String text, int y) {
-        labels.add(new Label(text, cx, y + 6, Config.INSTANCE.textColor));
+        labels.add(new Label(text, cx, y + 5, TEXT));
     }
 
     private void note(String text) {
-        labels.add(new Label(text, cx, cy + row * ROW + 4 + noteLines++ * 11, 0xFF9AA0A6));
+        labels.add(new Label(text, cx, cy + row * ROW + 2 + noteLines++ * 11, MUTED));
     }
 
     private void toggle(String name, BooleanSupplier get, Consumer<Boolean> set) {
         int y = nextRow();
         label(name, y);
-        addRenderableWidget(Button.builder(state(get.getAsBoolean()), b -> {
-            set.accept(!get.getAsBoolean());
-            b.setMessage(state(get.getAsBoolean()));
-        }).bounds(cx + cw - 70, y, 70, 20).build());
+        ctls.add(new ToggleCtl(cx, y, cw, get, set));
     }
 
-    private static Component state(boolean on) {
-        return Component.literal(on ? "Açık" : "Kapalı").withColor(on ? 0x55FF77 : 0xFF6666);
-    }
-
-    private void slider(String name, int min, int max, int value, IntConsumer set) {
+    private void slider(String name, int min, int max, IntSupplier get, IntConsumer set) {
         int y = nextRow();
         label(name, y);
-        addRenderableWidget(new IntSlider(cx + cw - 150, y, 150, 20, min, max, value, set));
+        ctls.add(new SliderCtl(cx + cw, y, min, max, get, set));
     }
 
     private void colorRow(String name, IntSupplier get, IntConsumer set) {
         int y = nextRow();
         label(name, y);
-        swatches.add(new Swatch(cx + cw - 100, y + 2, get));
-        EditBox box = new EditBox(font, cx + cw - 78, y, 78, 20, Component.literal(name));
-        box.setMaxLength(8);
-        box.setValue(String.format("%08X", get.getAsInt()));
-        // Colors are typed as AARRGGBB hex
-        box.setResponder(text -> {
-            if (text.matches("[0-9a-fA-F]{8}")) set.accept(Integer.parseUnsignedInt(text, 16));
-        });
-        addRenderableWidget(box);
+        ctls.add(new ColorCtl(cx + cw, y, name, get, set));
     }
 
     private void themes() {
         int y = nextRow();
         int w = (cw - 12) / THEMES.length;
         for (int i = 0; i < THEMES.length; i++) {
-            Theme theme = THEMES[i];
-            addRenderableWidget(Button.builder(Component.literal(theme.name()), b -> {
-                applyTheme(theme);
+            Theme t = THEMES[i];
+            ctls.add(new NeonButton(cx + i * (w + 4), y, w, 18, t::name, () -> {
+                applyTheme(t);
                 rebuildWidgets();
-            }).bounds(cx + i * (w + 4), y, w, 20).build());
+            }, false, t.accent()));
         }
     }
 
@@ -214,11 +238,11 @@ public class SettingsScreen extends Screen {
         Perf.Preset[] all = Perf.Preset.values();
         int w = (cw - 8) / all.length;
         for (int i = 0; i < all.length; i++) {
-            Perf.Preset preset = all[i];
-            addRenderableWidget(Button.builder(Component.literal(preset.label), b -> {
-                Perf.apply(preset);
-                status = "Uygulandı: " + preset.label;
-            }).bounds(cx + i * (w + 4), y, w, 20).build());
+            Perf.Preset p = all[i];
+            ctls.add(new NeonButton(cx + i * (w + 4), y, w, 18, () -> p.label, () -> {
+                Perf.apply(p);
+                status = "Uygulandı: " + p.label;
+            }, false, 0));
         }
     }
 
@@ -232,89 +256,666 @@ public class SettingsScreen extends Screen {
         c.previewColor = t.preview();
     }
 
-    private static Component countMode() {
-        return Component.literal(COUNT_MODES[Math.floorMod(Config.INSTANCE.shulkerCountMode, COUNT_MODES.length)]);
+    // ---------------------------------------------------------------- controls
+
+    private abstract class Ctl {
+        final int x, y, w, h;
+
+        Ctl(int x, int y, int w, int h) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+        }
+
+        boolean hit(double mx, double my) {
+            return mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+
+        boolean hovered() {
+            return editing == null && hit(mouseXs, mouseYs);
+        }
+
+        abstract void draw(GuiGraphicsExtractor g);
+
+        void click(double mx, double my) {}
+
+        void drag(double mx, double my) {}
     }
 
-    // ---- drawing ----
+    private final class TabCtl extends Ctl {
+        private final Tab tab;
 
-    private static void border(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int color) {
-        g.fill(x1, y1, x2, y1 + 1, color);
-        g.fill(x1, y2 - 1, x2, y2, color);
-        g.fill(x1, y1, x1 + 1, y2, color);
-        g.fill(x2 - 1, y1, x2, y2, color);
+        TabCtl(int x, int y, int w, int h, Tab tab) {
+            super(x, y, w, h);
+            this.tab = tab;
+        }
+
+        @Override
+        void draw(GuiGraphicsExtractor g) {
+            boolean active = tab == current;
+            if (active) {
+                gradientRrect(g, x, y, w, h, 5, alpha(accent(), 0x58), alpha(second(), 0x30));
+                rrectLine(g, x, y, w, h, 5, alpha(accent(), 0xC0));
+                rrect(g, x + 4, y + 5, 2, h - 10, 1, accent());
+            } else if (hovered()) {
+                rrect(g, x, y, w, h, 5, 0x18FFFFFF);
+            }
+            g.text(font, tab.label, x + 14, y + 6, active ? 0xFFFFFFFF : 0xFFB8BCC8, true);
+        }
+
+        @Override
+        void click(double mx, double my) {
+            current = tab;
+            rebuildWidgets();
+        }
+    }
+
+    private final class NeonButton extends Ctl {
+        private final Supplier<String> label;
+        private final Runnable action;
+        private final boolean primary;
+        private final int dot;
+
+        NeonButton(int x, int y, int w, int h, Supplier<String> label, Runnable action, boolean primary, int dot) {
+            super(x, y, w, h);
+            this.label = label;
+            this.action = action;
+            this.primary = primary;
+            this.dot = dot;
+        }
+
+        @Override
+        void draw(GuiGraphicsExtractor g) {
+            drawButton(g, x, y, w, h, label.get(), primary, hovered(), dot);
+        }
+
+        @Override
+        void click(double mx, double my) {
+            action.run();
+        }
+    }
+
+    private final class ToggleCtl extends Ctl {
+        private final BooleanSupplier get;
+        private final Consumer<Boolean> set;
+
+        ToggleCtl(int x, int y, int w, BooleanSupplier get, Consumer<Boolean> set) {
+            super(x, y, w, 18);
+            this.get = get;
+            this.set = set;
+        }
+
+        @Override
+        void draw(GuiGraphicsExtractor g) {
+            if (hovered()) rrect(g, x - 4, y - 2, w + 8, h + 4, 5, 0x0EFFFFFF);
+            boolean on = get.getAsBoolean();
+            int tx = x + w - 34;
+            int ty = y + 2;
+            if (on) {
+                glow(g, tx, ty, 34, 14, 7, accent());
+                gradientRrect(g, tx, ty, 34, 14, 7, accent(), second());
+            } else {
+                rrect(g, tx, ty, 34, 14, 7, 0xFF262838);
+                rrectLine(g, tx, ty, 34, 14, 7, 0x40FFFFFF);
+            }
+            rrect(g, on ? tx + 22 : tx + 2, ty + 2, 10, 10, 5, 0xFFFFFFFF);
+        }
+
+        @Override
+        void click(double mx, double my) {
+            set.accept(!get.getAsBoolean());
+        }
+    }
+
+    private final class SliderCtl extends Ctl {
+        private final int min, max, trackX;
+        private final IntSupplier get;
+        private final IntConsumer set;
+        private static final int TRACK = 100;
+
+        SliderCtl(int right, int y, int min, int max, IntSupplier get, IntConsumer set) {
+            super(right - 150, y, 150, 18);
+            this.min = min;
+            this.max = max;
+            this.get = get;
+            this.set = set;
+            this.trackX = x + 4;
+        }
+
+        @Override
+        void draw(GuiGraphicsExtractor g) {
+            int v = Math.max(min, Math.min(max, get.getAsInt()));
+            float t = (v - min) / (float) (max - min);
+            int ty = y + 7;
+            rrect(g, trackX, ty, TRACK, 4, 2, 0xFF262838);
+            gradientRrect(g, trackX, ty, Math.max(4, Math.round(TRACK * t)), 4, 2, accent(), second());
+            int kx = trackX + Math.round(TRACK * t);
+            if (hovered() || dragging == this) glow(g, kx - 5, y + 4, 10, 10, 5, accent());
+            rrect(g, kx - 5, y + 4, 10, 10, 5, 0xFFFFFFFF);
+            rrect(g, kx - 3, y + 6, 6, 6, 3, accent());
+            String text = Integer.toString(v);
+            g.text(font, text, x + w - font.width(text), y + 5, TEXT, true);
+        }
+
+        private void update(double mx) {
+            double t = Math.max(0, Math.min(1, (mx - trackX) / TRACK));
+            set.accept(min + (int) Math.round(t * (max - min)));
+        }
+
+        @Override
+        void click(double mx, double my) {
+            update(mx);
+        }
+
+        @Override
+        void drag(double mx, double my) {
+            update(mx);
+        }
+    }
+
+    private final class ColorCtl extends Ctl {
+        private final String name;
+        private final IntSupplier get;
+        private final IntConsumer set;
+
+        ColorCtl(int right, int y, String name, IntSupplier get, IntConsumer set) {
+            super(right - 84, y, 84, 18);
+            this.name = name;
+            this.get = get;
+            this.set = set;
+        }
+
+        @Override
+        void draw(GuiGraphicsExtractor g) {
+            boolean hov = hovered();
+            if (hov) glow(g, x, y, w, h, 5, accent());
+            int color = get.getAsInt();
+            rrect(g, x, y, w, h, 5, 0xFF0E0F18);
+            rrect(g, x + 2, y + 2, w - 4, h - 4, 4, color);
+            rrectLine(g, x, y, w, h, 5, alpha(accent(), hov ? 0xFF : 0x70));
+            String hex = String.format("#%06X", color & 0xFFFFFF);
+            int textColor = (color >>> 24) < 0x80 ? 0xFFFFFFFF : contrast(color);
+            g.text(font, hex, x + (w - font.width(hex)) / 2, y + 5, textColor, false);
+        }
+
+        @Override
+        void click(double mx, double my) {
+            editing = new Target(name, get, set, get.getAsInt());
+            loadHsv(editing.original());
+            rebuildWidgets();
+        }
+    }
+
+    // ---------------------------------------------------------------- input
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x();
+        double my = event.y();
+        if (editing != null) {
+            if (pickerClick(mx, my)) return true;
+            return super.mouseClicked(event, doubleClick);
+        }
+        for (int i = 0; i < ctls.size(); i++) {
+            Ctl ctl = ctls.get(i);
+            if (ctl.hit(mx, my)) {
+                dragging = ctl;
+                ctl.click(mx, my);
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        Config c = Config.INSTANCE;
-        int accent = c.accentColor;
-
-        g.fill(px + 3, py + 3, px + pw + 3, py + ph + 3, 0x60000000);
-        g.fill(px, py, px + pw, py + ph, c.guiColor);
-        g.fill(px, py, px + pw, py + 26, 0x50000000);
-        g.fill(px, py + 26, px + pw, py + 27, accent);
-        g.fill(px, py + 27, px + SIDE + 6, py + ph, 0x30000000);
-        border(g, px, py, px + pw, py + ph, 0x80000000 | (accent & 0xFFFFFF));
-
-        super.extractRenderState(g, mouseX, mouseY, delta);
-
-        g.text(font, "MUQQO CLIENT", px + 10, py + 9, accent, true);
-        String version = FabricLoader.getInstance().getModContainer("muqqo")
-                .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
-        g.text(font, version, px + pw - 8 - font.width(version), py + 9, 0xFF9AA0A6, true);
-
-        for (Label label : labels) g.text(font, label.text(), label.x(), label.y(), label.color(), true);
-        for (Swatch s : swatches) {
-            g.fill(s.x() - 1, s.y() - 1, s.x() + 17, s.y() + 17, 0xFF000000);
-            g.fill(s.x(), s.y(), s.x() + 16, s.y() + 16, 0xFF303030);
-            g.fill(s.x(), s.y(), s.x() + 16, s.y() + 16, s.color().getAsInt());
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (editing != null && pickDrag != 0) {
+            pickerDrag(event.x(), event.y());
+            return true;
         }
-        if (!status.isEmpty()) g.text(font, status, cx, py + ph - 21, accent, true);
-
-        // Live sample of the HUD colors under the tab list
-        int sy = py + 34 + Tab.values().length * 22 + 6;
-        if (sy + 32 < py + ph - 4) {
-            g.fill(px + 6, sy, px + SIDE, sy + 32, c.backgroundColor);
-            g.fill(px + 6, sy, px + 8, sy + 32, accent);
-            g.text(font, "FPS: 144", px + 12, sy + 4, c.textColor, true);
-            g.text(font, "XYZ: 12 64 -7", px + 12, sy + 14, c.textColor, true);
-            g.fill(px + 12, sy + 26, px + SIDE - 6, sy + 28, c.saturationColor);
+        if (dragging != null) {
+            dragging.drag(event.x(), event.y());
+            return true;
         }
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        dragging = null;
+        pickDrag = 0;
+        return super.mouseReleased(event);
     }
 
     @Override
     public void onClose() {
+        if (editing != null) {
+            // Esc closes the picker first
+            editing = null;
+            rebuildWidgets();
+            return;
+        }
         Config.save();
         minecraft.setScreen(parent);
     }
 
-    private static final class IntSlider extends AbstractSliderButton {
-        private final int min;
-        private final int max;
-        private final IntConsumer set;
+    // ---------------------------------------------------------------- picker logic
 
-        IntSlider(int x, int y, int width, int height, int min, int max, int value, IntConsumer set) {
-            super(x, y, width, height, Component.empty(),
-                    (Math.max(min, Math.min(max, value)) - min) / (double) (max - min));
-            this.min = min;
-            this.max = max;
-            this.set = set;
-            updateMessage();
+    private int currentArgb() {
+        return hsvToArgb(hue, sat, val, Math.round(alp * 255));
+    }
+
+    private void loadHsv(int argb) {
+        float[] hsv = rgbToHsv(argb);
+        if (hsv[1] > 0 && hsv[2] > 0) hue = hsv[0];
+        sat = hsv[1];
+        val = hsv[2];
+        alp = (argb >>> 24) / 255f;
+    }
+
+    private void push() {
+        int argb = currentArgb();
+        editing.set().accept(argb);
+        if (hexBox != null) {
+            updatingHex = true;
+            hexBox.setValue(String.format("%08X", argb));
+            updatingHex = false;
+        }
+    }
+
+    private int wheelX() { return mx0 + 14; }
+    private int wheelY() { return my0 + 38; }
+    private int barX(int index) { return mx0 + 112 + index * 18; }
+    private int barY() { return my0 + 38; }
+
+    private static boolean in(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    private boolean pickerClick(double mx, double my) {
+        double dx = mx - (wheelX() + WHEEL_R);
+        double dy = my - (wheelY() + WHEEL_R);
+        if (dx * dx + dy * dy <= (WHEEL_R + 3) * (WHEEL_R + 3)) {
+            pickDrag = 1;
+            pickerDrag(mx, my);
+            return true;
+        }
+        if (in(mx, my, barX(0) - 3, barY(), 18, WHEEL_R * 2)) {
+            pickDrag = 2;
+            pickerDrag(mx, my);
+            return true;
+        }
+        if (in(mx, my, barX(1) - 3, barY(), 18, WHEEL_R * 2)) {
+            pickDrag = 3;
+            pickerDrag(mx, my);
+            return true;
+        }
+        int rx = mx0 + 154;
+        for (int i = 0; i < PALETTE.length; i++) {
+            if (in(mx, my, rx + i % 4 * 24, my0 + 92 + i / 4 * 18, 20, 14)) {
+                loadHsv(alpha(PALETTE[i], Math.round(alp * 255)));
+                push();
+                return true;
+            }
+        }
+        if (in(mx, my, mx0 + 14, my0 + MH - 28, 70, 20)) {
+            editing.set().accept(editing.original());
+            editing = null;
+            rebuildWidgets();
+            return true;
+        }
+        if (in(mx, my, mx0 + MW - 84, my0 + MH - 28, 70, 20)) {
+            editing = null;
+            Config.save();
+            rebuildWidgets();
+            return true;
+        }
+        return false;
+    }
+
+    private void pickerDrag(double mx, double my) {
+        if (pickDrag == 1) {
+            double dx = mx - (wheelX() + WHEEL_R);
+            double dy = my - (wheelY() + WHEEL_R);
+            hue = (float) ((Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1);
+            sat = (float) Math.min(1, Math.sqrt(dx * dx + dy * dy) / WHEEL_R);
+        } else {
+            float t = (float) Math.max(0, Math.min(1, 1 - (my - barY()) / (WHEEL_R * 2 - 1)));
+            if (pickDrag == 2) val = t;
+            else alp = t;
+        }
+        push();
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        Config c = Config.INSTANCE;
+        mouseXs = mouseX;
+        mouseYs = mouseY;
+        int a = accent();
+        int b = second();
+
+        // panel with glow, shadow and a faint gradient body
+        int bgAlpha = Math.max(0xB0, c.guiColor >>> 24);
+        int bg = alpha(c.guiColor, bgAlpha);
+        g.fill(px + 4, py + 5, px + pw + 4, py + ph + 5, 0x50000000);
+        glow(g, px, py, pw, ph, 8, a);
+        gradientRrect(g, px, py, pw, ph, 8, bg, lerp(bg, alpha(b, bgAlpha), 0.16f));
+        rrectLine(g, px, py, pw, ph, 8, alpha(a, 0x70));
+
+        // header
+        g.fill(px + 8, py + 30, px + pw - 8, py + 31, 0x22FFFFFF);
+        hline(g, px + 8, py + 30, pw - 16, alpha(a, 0xFF), alpha(b, 0xFF));
+        for (int k = 0; k < 6; k++) g.fill(px + 9, py + 32 + k, px + pw - 9, py + 33 + k, alpha(a, 0x18 - k * 3));
+        String title = "MUQQO CLIENT";
+        int tx = px + 14;
+        for (int i = 0; i < title.length(); i++) {
+            String ch = title.substring(i, i + 1);
+            g.text(font, ch, tx, py + 10, lerp(a, b, i / (float) (title.length() - 1)), true);
+            tx += font.width(ch);
+        }
+        String version = FabricLoader.getInstance().getModContainer("muqqo")
+                .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
+        int bw = font.width(version) + 12;
+        rrect(g, px + pw - 14 - bw, py + 7, bw, 14, 7, 0x20FFFFFF);
+        rrectLine(g, px + pw - 14 - bw, py + 7, bw, 14, 7, alpha(a, 0x80));
+        g.text(font, version, px + pw - 8 - bw, py + 10, 0xFFE6E8F0, true);
+
+        // content card
+        rrect(g, cardX, cardY, cardW, cardH, 7, 0x0DFFFFFF);
+        rrectLine(g, cardX, cardY, cardW, cardH, 7, 0x22FFFFFF);
+
+        for (Ctl ctl : ctls) ctl.draw(g);
+        for (Label label : labels) g.text(font, label.text(), label.x(), label.y(), label.color(), true);
+        if (!status.isEmpty()) g.text(font, status, cardX + 4, py + ph - 22, a, true);
+
+        // live sample of the HUD colors under the tab list
+        int sy = py + 40 + Tab.values().length * 22 + 4;
+        if (sy + 32 <= py + ph - 8) {
+            rrect(g, px + 8, sy, SIDE, 32, 5, c.backgroundColor);
+            rrect(g, px + 8, sy + 4, 2, 24, 1, c.accentColor);
+            g.text(font, "FPS: 144", px + 15, sy + 4, c.textColor, true);
+            g.text(font, "XYZ: 12 64 -7", px + 15, sy + 14, c.textColor, true);
+            g.fill(px + 15, sy + 25, px + SIDE - 2, sy + 27, c.saturationColor);
         }
 
-        private int current() {
-            return min + (int) Math.round(value * (max - min));
+        if (editing != null) drawPicker(g);
+        super.extractRenderState(g, mouseX, mouseY, delta);
+    }
+
+    private void drawPicker(GuiGraphicsExtractor g) {
+        int a = accent();
+        int b = second();
+        rrect(g, px, py, pw, ph, 8, 0xAA000000);
+        glow(g, mx0, my0, MW, MH, 8, a);
+        rrect(g, mx0, my0, MW, MH, 8, 0xF2111120);
+        rrectLine(g, mx0, my0, MW, MH, 8, alpha(a, 0xB0));
+        g.text(font, editing.name(), mx0 + 14, my0 + 12, 0xFFFFFFFF, true);
+        hline(g, mx0 + 14, my0 + 26, MW - 28, alpha(a, 0x90), alpha(b, 0x90));
+
+        // wheel at full saturation range; brightness only dims it
+        int[][] wheel = wheel();
+        float k = 0.35f + 0.65f * val;
+        int wx = wheelX();
+        int wy = wheelY();
+        for (int i = 0; i < wheel.length; i++) {
+            for (int j = 0; j < wheel[i].length; j++) {
+                int color = wheel[i][j];
+                if (color == 0) continue;
+                g.fill(wx + i * 2, wy + j * 2, wx + i * 2 + 2, wy + j * 2 + 2, scaleRgb(color, k));
+            }
+        }
+        double angle = hue * 2 * Math.PI;
+        int mkx = (int) Math.round(wx + WHEEL_R + Math.cos(angle) * sat * WHEEL_R);
+        int mky = (int) Math.round(wy + WHEEL_R + Math.sin(angle) * sat * WHEEL_R);
+        rrect(g, mkx - 5, mky - 5, 10, 10, 5, 0xFF000000);
+        rrect(g, mkx - 4, mky - 4, 8, 8, 4, 0xFFFFFFFF);
+        rrect(g, mkx - 3, mky - 3, 6, 6, 3, opaque(currentArgb()));
+
+        // brightness bar
+        int bx = barX(0);
+        int by = barY();
+        int bh = WHEEL_R * 2;
+        for (int r = 0; r < bh; r++) {
+            g.fill(bx, by + r, bx + 12, by + r + 1, hsvToArgb(hue, sat, 1f - r / (float) (bh - 1), 255));
+        }
+        marker(g, bx, by + Math.round((1f - val) * (bh - 1)));
+
+        // alpha bar
+        int ax = barX(1);
+        checker(g, ax, by, 12, bh);
+        int rgb = opaque(hsvToArgb(hue, sat, val, 255));
+        for (int r = 0; r < bh; r++) {
+            g.fill(ax, by + r, ax + 12, by + r + 1, alpha(rgb, Math.round(255 * (1f - r / (float) (bh - 1)))));
+        }
+        marker(g, ax, by + Math.round((1f - alp) * (bh - 1)));
+
+        // old / new preview
+        int rx = mx0 + 154;
+        checker(g, rx, my0 + 38, 44, 24);
+        g.fill(rx, my0 + 38, rx + 44, my0 + 62, currentArgb());
+        checker(g, rx + 48, my0 + 38, 44, 24);
+        g.fill(rx + 48, my0 + 38, rx + 92, my0 + 62, editing.original());
+        g.text(font, "Yeni", rx + 2, my0 + 52, contrast(opaque(currentArgb())), false);
+        g.text(font, "Eski", rx + 50, my0 + 52, contrast(opaque(editing.original())), false);
+
+        // quick palette
+        for (int i = 0; i < PALETTE.length; i++) {
+            int x = rx + i % 4 * 24;
+            int y = my0 + 92 + i / 4 * 18;
+            boolean hov = in(mouseXs, mouseYs, x, y, 20, 14);
+            if (hov) glow(g, x, y, 20, 14, 4, PALETTE[i]);
+            rrect(g, x, y, 20, 14, 4, PALETTE[i]);
         }
 
-        @Override
-        protected void updateMessage() {
-            setMessage(Component.literal(Integer.toString(current())));
-        }
+        drawButton(g, mx0 + 14, my0 + MH - 28, 70, 20, "İptal", false,
+                in(mouseXs, mouseYs, mx0 + 14, my0 + MH - 28, 70, 20), 0);
+        drawButton(g, mx0 + MW - 84, my0 + MH - 28, 70, 20, "Uygula", true,
+                in(mouseXs, mouseYs, mx0 + MW - 84, my0 + MH - 28, 70, 20), 0);
+    }
 
-        @Override
-        protected void applyValue() {
-            set.accept(current());
+    private static void marker(GuiGraphicsExtractor g, int x, int y) {
+        g.fill(x - 3, y - 1, x + 15, y + 2, 0xFF000000);
+        g.fill(x - 2, y, x + 14, y + 1, 0xFFFFFFFF);
+    }
+
+    private static void checker(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        for (int j = 0; j * 4 < h; j++) {
+            for (int i = 0; i * 4 < w; i++) {
+                g.fill(x + i * 4, y + j * 4, Math.min(x + w, x + i * 4 + 4), Math.min(y + h, y + j * 4 + 4),
+                        (i + j) % 2 == 0 ? 0xFF8A8A92 : 0xFFB8B8C0);
+            }
+        }
+    }
+
+    private static int[][] wheel() {
+        if (wheelColors == null) {
+            int n = WHEEL_CELLS * 2;
+            wheelColors = new int[n][n];
+            for (int i = 0; i < n; i++) {
+                for (int j = 0; j < n; j++) {
+                    double dx = i - WHEEL_CELLS + 0.5;
+                    double dy = j - WHEEL_CELLS + 0.5;
+                    double d = Math.sqrt(dx * dx + dy * dy);
+                    if (d > WHEEL_CELLS) continue;
+                    float h = (float) ((Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1);
+                    wheelColors[i][j] = hsvToArgb(h, (float) Math.min(1, d / WHEEL_CELLS), 1f, 255);
+                }
+            }
+        }
+        return wheelColors;
+    }
+
+    private void drawButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String text,
+                            boolean primary, boolean hover, int dot) {
+        int a = accent();
+        int b = second();
+        if (hover) glow(g, x, y, w, h, 5, a);
+        int textColor;
+        if (primary) {
+            int top = hover ? lerp(a, 0xFFFFFFFF, 0.18f) : a;
+            int bottom = hover ? lerp(b, 0xFFFFFFFF, 0.18f) : b;
+            gradientRrect(g, x, y, w, h, 5, top, bottom);
+            textColor = contrast(lerp(a, b, 0.5f));
+        } else {
+            rrect(g, x, y, w, h, 5, hover ? 0x30FFFFFF : 0x14FFFFFF);
+            rrectLine(g, x, y, w, h, 5, alpha(a, hover ? 0xFF : 0x90));
+            textColor = TEXT;
+        }
+        int offset = 0;
+        if (dot != 0) {
+            rrect(g, x + 6, y + h / 2 - 3, 6, 6, 3, opaque(dot));
+            offset = 5;
+        }
+        g.text(font, text, x + (w - font.width(text)) / 2 + offset, y + (h - 8) / 2, textColor, false);
+    }
+
+    // ---------------------------------------------------------------- drawing helpers
+
+    private static int accent() {
+        return opaque(Config.INSTANCE.accentColor);
+    }
+
+    // A second neon color for gradients: the accent with its hue shifted
+    private static int second() {
+        float[] hsv = rgbToHsv(accent());
+        return hsvToArgb((hsv[0] + 0.14f) % 1f, Math.max(0.35f, hsv[1]), Math.max(0.85f, hsv[2]), 255);
+    }
+
+    private static int opaque(int argb) {
+        return argb | 0xFF000000;
+    }
+
+    private static int alpha(int argb, int a) {
+        return (Math.max(0, Math.min(255, a)) << 24) | (argb & 0xFFFFFF);
+    }
+
+    private static int lerp(int c1, int c2, float t) {
+        int a = Math.round(((c1 >>> 24) & 255) * (1 - t) + ((c2 >>> 24) & 255) * t);
+        int r = Math.round(((c1 >> 16) & 255) * (1 - t) + ((c2 >> 16) & 255) * t);
+        int gr = Math.round(((c1 >> 8) & 255) * (1 - t) + ((c2 >> 8) & 255) * t);
+        int bl = Math.round((c1 & 255) * (1 - t) + (c2 & 255) * t);
+        return a << 24 | r << 16 | gr << 8 | bl;
+    }
+
+    private static int scaleRgb(int argb, float k) {
+        int r = Math.round(((argb >> 16) & 255) * k);
+        int gr = Math.round(((argb >> 8) & 255) * k);
+        int bl = Math.round((argb & 255) * k);
+        return 0xFF000000 | r << 16 | gr << 8 | bl;
+    }
+
+    // Dark text on bright colors, white text on dark ones
+    private static int contrast(int argb) {
+        double lum = (0.299 * ((argb >> 16) & 255) + 0.587 * ((argb >> 8) & 255) + 0.114 * (argb & 255)) / 255.0;
+        return lum > 0.62 ? 0xFF101018 : 0xFFFFFFFF;
+    }
+
+    private static float[] rgbToHsv(int argb) {
+        float r = ((argb >> 16) & 255) / 255f;
+        float gr = ((argb >> 8) & 255) / 255f;
+        float bl = (argb & 255) / 255f;
+        float max = Math.max(r, Math.max(gr, bl));
+        float min = Math.min(r, Math.min(gr, bl));
+        float d = max - min;
+        float h;
+        if (d == 0) h = 0;
+        else if (max == r) h = ((gr - bl) / d) % 6;
+        else if (max == gr) h = (bl - r) / d + 2;
+        else h = (r - gr) / d + 4;
+        h /= 6f;
+        if (h < 0) h += 1f;
+        return new float[]{h, max == 0 ? 0 : d / max, max};
+    }
+
+    private static int hsvToArgb(float h, float s, float v, int alpha) {
+        h = h - (float) Math.floor(h);
+        float h6 = h * 6f;
+        int i = (int) h6;
+        float f = h6 - i;
+        float p = v * (1 - s);
+        float q = v * (1 - s * f);
+        float t = v * (1 - s * (1 - f));
+        float r, gr, bl;
+        switch (i) {
+            case 0 -> { r = v; gr = t; bl = p; }
+            case 1 -> { r = q; gr = v; bl = p; }
+            case 2 -> { r = p; gr = v; bl = t; }
+            case 3 -> { r = p; gr = q; bl = v; }
+            case 4 -> { r = t; gr = p; bl = v; }
+            default -> { r = v; gr = p; bl = q; }
+        }
+        return (alpha & 255) << 24 | Math.round(r * 255) << 16 | Math.round(gr * 255) << 8 | Math.round(bl * 255);
+    }
+
+    // How far a rounded corner is cut in on a given row (row 0 = outermost)
+    private static int inset(int i, int r) {
+        double dy = r - i - 0.5;
+        return r - (int) Math.round(Math.sqrt(r * r - dy * dy));
+    }
+
+    private static void rrect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
+        r = Math.min(r, Math.min(w, h) / 2);
+        if (r <= 0) {
+            g.fill(x, y, x + w, y + h, color);
+            return;
+        }
+        g.fill(x, y + r, x + w, y + h - r, color);
+        for (int i = 0; i < r; i++) {
+            int in = inset(i, r);
+            g.fill(x + in, y + i, x + w - in, y + i + 1, color);
+            g.fill(x + in, y + h - 1 - i, x + w - in, y + h - i, color);
+        }
+    }
+
+    private static void gradientRrect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int top, int bottom) {
+        r = Math.min(r, Math.min(w, h) / 2);
+        for (int i = 0; i < h; i++) {
+            int in = 0;
+            if (r > 0 && i < r) in = inset(i, r);
+            else if (r > 0 && i >= h - r) in = inset(h - 1 - i, r);
+            float t = h <= 1 ? 0 : i / (float) (h - 1);
+            g.fill(x + in, y + i, x + w - in, y + i + 1, lerp(top, bottom, t));
+        }
+    }
+
+    private static void rrectLine(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
+        r = Math.min(r, Math.min(w, h) / 2);
+        if (r <= 0) {
+            g.fill(x, y, x + w, y + 1, color);
+            g.fill(x, y + h - 1, x + w, y + h, color);
+            g.fill(x, y, x + 1, y + h, color);
+            g.fill(x + w - 1, y, x + w, y + h, color);
+            return;
+        }
+        int in0 = inset(0, r);
+        g.fill(x + in0, y, x + w - in0, y + 1, color);
+        g.fill(x + in0, y + h - 1, x + w - in0, y + h, color);
+        for (int i = 1; i < r; i++) {
+            int in = inset(i, r);
+            int seg = Math.max(1, inset(i - 1, r) - in);
+            g.fill(x + in, y + i, x + in + seg, y + i + 1, color);
+            g.fill(x + w - in - seg, y + i, x + w - in, y + i + 1, color);
+            g.fill(x + in, y + h - 1 - i, x + in + seg, y + h - i, color);
+            g.fill(x + w - in - seg, y + h - 1 - i, x + w - in, y + h - i, color);
+        }
+        g.fill(x, y + r, x + 1, y + h - r, color);
+        g.fill(x + w - 1, y + r, x + w, y + h - r, color);
+    }
+
+    // Soft halo around a shape
+    private static void glow(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
+        for (int k = 3; k >= 1; k--) {
+            rrect(g, x - k, y - k, w + 2 * k, h + 2 * k, r + k, alpha(color, 0x30 - k * 0x0E));
+        }
+    }
+
+    private static void hline(GuiGraphicsExtractor g, int x, int y, int w, int from, int to) {
+        for (int i = 0; i < w; i += 2) {
+            g.fill(x + i, y, Math.min(x + w, x + i + 2), y + 1, lerp(from, to, i / (float) Math.max(1, w - 1)));
         }
     }
 }
