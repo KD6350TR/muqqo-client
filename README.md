@@ -1,4 +1,4 @@
-# Muqqo Client 0.3.0 (Minecraft 26.1.2, Fabric)
+# Muqqo Client 0.5.0 (Minecraft 26.1.2, Fabric)
 
 Durum: Denendi ve onaylandı.Herşeyi çalışır durumda.Bug bulursanız bana instagram dm den ulaşın.
 
