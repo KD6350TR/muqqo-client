@@ -1,6 +1,5 @@
 package com.muqqo.client;
 
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
@@ -17,7 +16,7 @@ final class FoodPreview {
     private static final Identifier HEART_FULL = Identifier.withDefaultNamespace("hud/heart/full");
     private static final Identifier HEART_HALF = Identifier.withDefaultNamespace("hud/heart/half");
 
-    static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+    static void render(GuiGraphicsExtractor g) {
         Config c = Config.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;

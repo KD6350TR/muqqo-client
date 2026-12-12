@@ -74,10 +74,10 @@ public class PvpScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
         Config c = Config.INSTANCE;
         g.fill(width / 2 - 110, 8, width / 2 + 110, 236, c.guiColor);
-        super.extractRenderState(g, mouseX, mouseY, delta);
+        super.extractRenderState(g);
         g.text(font, title, width / 2 - font.width(title) / 2, 16, c.accentColor, true);
         g.text(font, "PvP X", width / 2 - 100, 166, c.textColor, true);
         g.text(font, "PvP Y", width / 2 - 100, 188, c.textColor, true);

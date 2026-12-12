@@ -18,7 +18,7 @@ import java.util.function.Supplier;
 // Settings menu. Everything is drawn by hand (neon glass look) and clicks are handled in this class.
 public class SettingsScreen extends Screen {
     private enum Tab {
-        GENEL("Genel"), KONUM("Konum"), RENKLER("Renkler"), ONIZLEME("Önizleme"),
+        GENEL("Genel"), KONUM("Konum"), RENKLER("HUD renk"), MENU("Menü"), ONIZLEME("Önizleme"),
         PVP("PvP"), PERFORMANS("Performans"), PAKETLER("Paketler");
 
         final String label;
@@ -30,6 +30,7 @@ public class SettingsScreen extends Screen {
 
     private record Label(String text, int x, int y, int color) {}
     private record Theme(String name, int text, int background, int accent, int saturation, int gui, int preview) {}
+    private record MenuTheme(String name, int accent, int accent2, int bg) {}
     private record Target(String name, IntSupplier get, IntConsumer set, int original) {}
 
     private static final Theme[] THEMES = {
@@ -42,6 +43,14 @@ public class SettingsScreen extends Screen {
             0xFFFF2BD6, 0xFF8B5CF6, 0xFF38BDF8, 0xFF22D3EE,
             0xFF39FF14, 0xFF55FFAA, 0xFFFFCC00, 0xFFFB7185
     };
+    private static final MenuTheme[] MENU_THEMES = {
+            new MenuTheme("Mor", 0xFF8B5CF6, 0xFF22D3EE, 0xE0101018),
+            new MenuTheme("Okyanus", 0xFF38BDF8, 0xFF22D3EE, 0xE00B1E33),
+            new MenuTheme("Neon", 0xFFFF2BD6, 0xFF39FF14, 0xE01A0524),
+            new MenuTheme("Gül", 0xFFFB7185, 0xFFFDBA74, 0xE02A1020)
+    };
+    private static final String[] EFFECT_MODES = {"Simge + isim", "Sadece simge", "Sadece isim"};
+    private static final String[] CPS_MODES = {"Sol | Sağ", "Toplam", "Sadece sol"};
     private static final String[] COUNT_MODES = {"Slot slot", "Toplam", "Stack + artan"};
 
     private static final int SIDE = 88;
@@ -50,7 +59,6 @@ public class SettingsScreen extends Screen {
     private static final int WHEEL_R = WHEEL_CELLS * 2;
     private static final int MW = 260;
     private static final int MH = 164;
-    private static final int TEXT = 0xFFE6E8F0;
     private static final int MUTED = 0xFF9AA0A6;
 
     private static Tab current = Tab.GENEL;
@@ -109,8 +117,8 @@ public class SettingsScreen extends Screen {
         Config c = Config.INSTANCE;
         int ty = py + 40;
         for (Tab tab : Tab.values()) {
-            ctls.add(new TabCtl(px + 8, ty, SIDE, 20, tab));
-            ty += 22;
+            ctls.add(new TabCtl(px + 8, ty, SIDE, 19, tab));
+            ty += 21;
         }
 
         switch (current) {
@@ -118,6 +126,7 @@ public class SettingsScreen extends Screen {
                 toggle("HUD", () -> c.hud, v -> c.hud = v);
                 toggle("FPS göstergesi", () -> c.showFps, v -> c.showFps = v);
                 toggle("Koordinatlar", () -> c.showCoords, v -> c.showCoords = v);
+                toggle("CPS göstergesi", () -> c.showCps, v -> c.showCps = v);
                 toggle("Doygunluk çubuğu", () -> c.saturationBar, v -> c.saturationBar = v);
                 toggle("Yemek bilgisi", () -> c.foodTooltip, v -> c.foodTooltip = v);
                 toggle("Yemek önizleme", () -> c.foodPreview, v -> c.foodPreview = v);
@@ -136,8 +145,15 @@ public class SettingsScreen extends Screen {
                 colorRow("Arka plan", () -> c.backgroundColor, v -> c.backgroundColor = v);
                 colorRow("Vurgu", () -> c.accentColor, v -> c.accentColor = v);
                 colorRow("Doygunluk", () -> c.saturationColor, v -> c.saturationColor = v);
-                colorRow("Menü", () -> c.guiColor, v -> c.guiColor = v);
                 colorRow("Önizleme kutusu", () -> c.previewColor, v -> c.previewColor = v);
+            }
+            case MENU -> {
+                menuThemes();
+                colorRow("Arka plan", () -> c.guiColor, v -> c.guiColor = v);
+                colorRow("Vurgu 1", () -> c.menuAccent, v -> c.menuAccent = v);
+                colorRow("Vurgu 2", () -> c.menuAccent2, v -> c.menuAccent2 = v);
+                colorRow("Yazı", () -> c.menuText, v -> c.menuText = v);
+                note("Menünün renkleri HUD renklerinden bağımsızdır.");
             }
             case ONIZLEME -> {
                 toggle("Shulker önizleme", () -> c.shulkerPreview, v -> c.shulkerPreview = v);
@@ -155,15 +171,29 @@ public class SettingsScreen extends Screen {
                 toggle("Zırhlar", () -> c.pvpArmor, v -> c.pvpArmor = v);
                 toggle("İkincil el", () -> c.pvpOffhand, v -> c.pvpOffhand = v);
                 toggle("İksir süreleri", () -> c.pvpEffects, v -> c.pvpEffects = v);
+                cycle("İksir görünümü", EFFECT_MODES, () -> c.effectMode, v -> c.effectMode = v);
+                cycle("CPS gösterimi", CPS_MODES, () -> c.cpsMode, v -> c.cpsMode = v);
                 note("Konumunu Konum sekmesinden ayarlayabilirsin.");
             }
             case PERFORMANS -> {
                 toggle("Arka planda FPS düşür", () -> c.limitUnfocused, v -> c.limitUnfocused = v);
                 slider("Arka plan FPS", 10, 60, () -> c.unfocusedFps, v -> c.unfocusedFps = v);
                 presets();
-                note("Hazır ayarlar çizim ve simülasyon mesafesini,");
-                note("varlık mesafesini, biyom geçişini ve gölgeleri değiştirir.");
-                note("Sodium ve Lithium ile birlikte kullanırsan daha iyi sonuç alırsın.");
+                int pvpRow = nextRow();
+                label("PvP modu", pvpRow);
+                ctls.add(new NeonButton(cx + cw - 150, pvpRow, 72, 18, () -> "Uygula", () -> {
+                    Perf.applyPvp();
+                    status = "PvP modu açık";
+                }, false, 0));
+                ctls.add(new NeonButton(cx + cw - 74, pvpRow, 74, 18, () -> "Geri al", () -> {
+                    Perf.restorePvp();
+                    status = "Eski ayarlara dönüldü";
+                }, false, 0));
+                note("Hazır ayarlar çizim, simülasyon ve varlık mesafesini,");
+                note("biyom geçişini ve gölgeleri değiştirir.");
+                note("PvP modu kamera sallanmasını, ekran bozulmasını ve FOV");
+                note("efektini kapatır, VSync'i kapatıp FPS sınırını kaldırır.");
+                note("Tuş Atamaları'ndan PvP modu için bir tuş atayabilirsin.");
             }
             case PAKETLER -> {
                 int y = nextRow();
@@ -196,7 +226,7 @@ public class SettingsScreen extends Screen {
     }
 
     private void label(String text, int y) {
-        labels.add(new Label(text, cx, y + 5, TEXT));
+        labels.add(new Label(text, cx, y + 5, text()));
     }
 
     private void note(String text) {
@@ -219,6 +249,29 @@ public class SettingsScreen extends Screen {
         int y = nextRow();
         label(name, y);
         ctls.add(new ColorCtl(cx + cw, y, name, get, set));
+    }
+
+    private void cycle(String name, String[] options, IntSupplier get, IntConsumer set) {
+        int y = nextRow();
+        label(name, y);
+        ctls.add(new NeonButton(cx + cw - 110, y, 110, 18,
+                () -> options[Math.floorMod(get.getAsInt(), options.length)],
+                () -> set.accept(Math.floorMod(get.getAsInt() + 1, options.length)), false, 0));
+    }
+
+    private void menuThemes() {
+        int y = nextRow();
+        int w = (cw - 12) / MENU_THEMES.length;
+        for (int i = 0; i < MENU_THEMES.length; i++) {
+            MenuTheme t = MENU_THEMES[i];
+            ctls.add(new NeonButton(cx + i * (w + 4), y, w, 18, t::name, () -> {
+                Config c = Config.INSTANCE;
+                c.menuAccent = t.accent();
+                c.menuAccent2 = t.accent2();
+                c.guiColor = t.bg();
+                rebuildWidgets();
+            }, false, t.accent()));
+        }
     }
 
     private void themes() {
@@ -395,7 +448,7 @@ public class SettingsScreen extends Screen {
             rrect(g, kx - 5, y + 4, 10, 10, 5, 0xFFFFFFFF);
             rrect(g, kx - 3, y + 6, 6, 6, 3, accent());
             String text = Integer.toString(v);
-            g.text(font, text, x + w - font.width(text), y + 5, TEXT, true);
+            g.text(font, text, x + w - font.width(text), y + 5, text(), true);
         }
 
         private void update(double mx) {
@@ -591,8 +644,10 @@ public class SettingsScreen extends Screen {
     // ---------------------------------------------------------------- drawing
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
         Config c = Config.INSTANCE;
+        int mouseX = (int) g.mouseX();
+        int mouseY = (int) g.mouseY();
         mouseXs = mouseX;
         mouseYs = mouseY;
         int a = accent();
@@ -633,7 +688,7 @@ public class SettingsScreen extends Screen {
         if (!status.isEmpty()) g.text(font, status, cardX + 4, py + ph - 22, a, true);
 
         // live sample of the HUD colors under the tab list
-        int sy = py + 40 + Tab.values().length * 22 + 4;
+        int sy = py + 40 + Tab.values().length * 21 + 4;
         if (sy + 32 <= py + ph - 8) {
             rrect(g, px + 8, sy, SIDE, 32, 5, c.backgroundColor);
             rrect(g, px + 8, sy + 4, 2, 24, 1, c.accentColor);
@@ -643,7 +698,7 @@ public class SettingsScreen extends Screen {
         }
 
         if (editing != null) drawPicker(g);
-        super.extractRenderState(g, mouseX, mouseY, delta);
+        super.extractRenderState(g);
     }
 
     private void drawPicker(GuiGraphicsExtractor g) {
@@ -763,7 +818,7 @@ public class SettingsScreen extends Screen {
         } else {
             rrect(g, x, y, w, h, 5, hover ? 0x30FFFFFF : 0x14FFFFFF);
             rrectLine(g, x, y, w, h, 5, alpha(a, hover ? 0xFF : 0x90));
-            textColor = TEXT;
+            textColor = text();
         }
         int offset = 0;
         if (dot != 0) {
@@ -775,14 +830,17 @@ public class SettingsScreen extends Screen {
 
     // ---------------------------------------------------------------- drawing helpers
 
+    // The menu has its own theme colors, independent of the HUD
     private static int accent() {
-        return opaque(Config.INSTANCE.accentColor);
+        return opaque(Config.INSTANCE.menuAccent);
     }
 
-    // A second neon color for gradients: the accent with its hue shifted
     private static int second() {
-        float[] hsv = rgbToHsv(accent());
-        return hsvToArgb((hsv[0] + 0.14f) % 1f, Math.max(0.35f, hsv[1]), Math.max(0.85f, hsv[2]), 255);
+        return opaque(Config.INSTANCE.menuAccent2);
+    }
+
+    private static int text() {
+        return opaque(Config.INSTANCE.menuText);
     }
 
     private static int opaque(int argb) {

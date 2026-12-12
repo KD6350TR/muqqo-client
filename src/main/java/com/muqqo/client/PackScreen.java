@@ -65,7 +65,7 @@ public class PackScreen extends Screen {
     }
 
     private static HttpRequest request(String url) {
-        return HttpRequest.newBuilder(URI.create(url)).header("User-Agent", "muqqo-client/0.2.0").build();
+        return HttpRequest.newBuilder(URI.create(url)).header("User-Agent", "muqqo-client/0.3.0").build();
     }
 
     private static JsonElement json(String url) {
@@ -131,9 +131,9 @@ public class PackScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
         g.fill(width / 2 - 160, 8, width / 2 + 160, height - 4, Config.INSTANCE.guiColor);
-        super.extractRenderState(g, mouseX, mouseY, delta);
+        super.extractRenderState(g);
         g.text(font, title, width / 2 - font.width(title) / 2, 16, Config.INSTANCE.accentColor, true);
         g.text(font, status, width / 2 - font.width(status) / 2, height - 40, Config.INSTANCE.textColor, true);
     }

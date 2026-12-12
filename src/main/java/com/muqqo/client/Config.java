@@ -38,6 +38,17 @@ public final class Config {
     public boolean limitUnfocused = true;
     public int unfocusedFps = 15;
 
+    public boolean showCps = true;
+    // 0 = left | right, 1 = total, 2 = left only
+    public int cpsMode = 0;
+    // 0 = icon + name, 1 = icon only, 2 = name only
+    public int effectMode = 0;
+
+    // Menu theme, separate from the HUD colors (guiColor is the menu background)
+    public int menuAccent = 0xFF8B5CF6;
+    public int menuAccent2 = 0xFF22D3EE;
+    public int menuText = 0xFFE6E8F0;
+
     public int hudX = 4;
     public int hudY = 4;
     // Offsets from the default spot above the hunger bar

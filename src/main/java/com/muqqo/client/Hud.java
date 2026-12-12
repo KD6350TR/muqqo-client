@@ -1,6 +1,5 @@
 package com.muqqo.client;
 
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -8,15 +7,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class Hud {
-    static void info(GuiGraphicsExtractor g, DeltaTracker delta) {
+    static void info(GuiGraphicsExtractor g) {
         Config c = Config.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
+        Cps.poll(mc);
         if (!c.hud || mc.player == null) return;
 
         List<String> lines = new ArrayList<>();
         if (c.showFps) lines.add("FPS: " + mc.getFps());
         if (c.showCoords) lines.add(String.format("XYZ: %.0f %.0f %.0f",
                 mc.player.getX(), mc.player.getY(), mc.player.getZ()));
+        if (c.showCps) {
+            lines.add(switch (c.cpsMode) {
+                case 1 -> "CPS: " + (Cps.left() + Cps.right());
+                case 2 -> "CPS: " + Cps.left();
+                default -> "CPS: " + Cps.left() + " | " + Cps.right();
+            });
+        }
         if (lines.isEmpty()) return;
 
         int width = 0;
@@ -28,7 +35,7 @@ final class Hud {
         }
     }
 
-    static void saturation(GuiGraphicsExtractor g, DeltaTracker delta) {
+    static void saturation(GuiGraphicsExtractor g) {
         Config c = Config.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
         if (!c.hud || !c.saturationBar || mc.player == null) return;
