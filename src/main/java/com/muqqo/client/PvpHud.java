@@ -2,7 +2,7 @@ package com.muqqo.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -59,7 +59,7 @@ final class PvpHud {
             if (icon) {
                 Identifier id = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
                 if (id != null) {
-                    g.blitSprite(RenderPipelines.GUI_TEXTURED, id.withPrefix("mob_effect/"),
+                    g.blitSprite(GuiPipeline.TEXTURED, id.withPrefix("mob_effect/"),
                             c.pvpX + 2, y + 1, 16, 16);
                 }
             }

@@ -199,7 +199,7 @@ public class SettingsScreen extends Screen {
                 int y = nextRow();
                 label("Modrinth", y);
                 ctls.add(new NeonButton(cx + cw - 150, y, 150, 18, () -> "Kaynak paketi ara",
-                        () -> minecraft.setScreen(new PackScreen(this)), false, 0));
+                        () -> minecraft.gui.setScreen(new PackScreen(this)), false, 0));
                 note("İndirilen paketi Ayarlar > Kaynak Paketleri'nden etkinleştir.");
             }
         }
@@ -550,7 +550,7 @@ public class SettingsScreen extends Screen {
             return;
         }
         Config.save();
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     // ---------------------------------------------------------------- picker logic

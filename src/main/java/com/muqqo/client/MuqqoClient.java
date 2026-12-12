@@ -25,17 +25,17 @@ public class MuqqoClient implements ClientModInitializer {
 
         KeyMapping.Category category = KeyMapping.Category.register(id("main"));
         KeyMapping settings = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.muqqo.settings", InputConstants.Type.KEYSYM, InputConstants.KEY_RSHIFT, category));
+                "key.muqqo.settings", InputConstants.Type.KEYBOARD, InputConstants.KEY_RSHIFT, category));
         KeyMapping toggle = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.muqqo.hud", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), category));
+                "key.muqqo.hud", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
         KeyMapping pvpMode = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.muqqo.pvpmode", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), category));
+                "key.muqqo.pvpmode", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Perf.tick(client);
             Cps.poll(client);
             while (pvpMode.consumeClick()) Perf.togglePvp();
-            while (settings.consumeClick()) client.setScreen(new SettingsScreen(client.screen));
+            while (settings.consumeClick()) client.gui.setScreen(new SettingsScreen(null));
             while (toggle.consumeClick()) {
                 Config.INSTANCE.hud = !Config.INSTANCE.hud;
                 Config.save();
