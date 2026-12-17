@@ -44,6 +44,49 @@ public final class Config {
     // 0 = icon + name, 1 = icon only, 2 = name only
     public int effectMode = 0;
 
+    // Counters: include items inside shulker boxes?
+    public boolean trackShulker = false;
+
+    public boolean potHud = true;
+    // 0 = splash only, 1 = splash + lingering + drinkable
+    public int potKind = 0;
+    public boolean potShulker = false;
+    public int potX = 4;
+    public int potY = 160;
+
+    public boolean totemHud = true;
+    public boolean totemTexture = true;
+    public boolean totemShulker = false;
+    // offsets from the default spot (between hearts and hunger, above the XP bar)
+    public int totemX = 0;
+    public int totemY = 0;
+
+    public boolean trackerHud = true;
+    // 0 = total, 1 = stacks + rest, 2 = both
+    public int trackMode = 0;
+    public int trackX = 4;
+    public int trackY = 120;
+    public java.util.List<String> trackedItems = new java.util.ArrayList<>();
+
+    public java.util.List<SavedPreset> savedPresets = new java.util.ArrayList<>();
+
+    // A color setup the player saved by name
+    public static class SavedPreset {
+        public String name = "";
+        public int text, background, accent, saturation, gui, preview, menuAccent, menuAccent2, menuText;
+    }
+
+    public boolean showRealTime = true;
+    // 0 = 24h, 1 = 24h with seconds, 2 = 12h
+    public int realTimeMode = 0;
+    public boolean showGameTime = true;
+    // 0 = clock, 1 = clock + day number
+    public int gameTimeMode = 0;
+    public boolean showDirection = true;
+    public boolean showAngles = true;
+    public boolean compassBar = true;
+    public int compassY = 6;
+
     // Menu theme, separate from the HUD colors (guiColor is the menu background)
     public int menuAccent = 0xFF8B5CF6;
     public int menuAccent2 = 0xFF22D3EE;

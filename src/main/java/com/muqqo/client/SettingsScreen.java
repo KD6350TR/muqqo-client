@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +19,7 @@ import java.util.function.Supplier;
 // Settings menu. Everything is drawn by hand (neon glass look) and clicks are handled in this class.
 public class SettingsScreen extends Screen {
     private enum Tab {
-        GENEL("Genel"), KONUM("Konum"), RENKLER("HUD renk"), MENU("Menü"), ONIZLEME("Önizleme"),
+        GENEL("Genel"), BILGI("Bilgi"), TAKIP("Takip"), SAYAC("Eşya / Pot"), TOTEM("Totem"), KONUM("Konum"), RENKLER("HUD renk"), MENU("Menü"), ONIZLEME("Önizleme"),
         PVP("PvP"), PERFORMANS("Performans"), PAKETLER("Paketler");
 
         final String label;
@@ -51,6 +52,10 @@ public class SettingsScreen extends Screen {
     };
     private static final String[] EFFECT_MODES = {"Simge + isim", "Sadece simge", "Sadece isim"};
     private static final String[] CPS_MODES = {"Sol | Sağ", "Toplam", "Sadece sol"};
+    private static final String[] REAL_TIME_MODES = {"24 saat", "24 saat + sn", "12 saat"};
+    private static final String[] GAME_TIME_MODES = {"Saat", "Saat + gün"};
+    private static final String[] POT_KINDS = {"Sadece fırlatılabilir", "Tüm iksirler"};
+    private static final String[] TRACK_MODES = {"Toplam", "Stack + artan", "İkisi de"};
     private static final String[] COUNT_MODES = {"Slot slot", "Toplam", "Stack + artan"};
 
     private static final int SIDE = 88;
@@ -74,6 +79,8 @@ public class SettingsScreen extends Screen {
     private int cx, cy, cw;            // content inside the card
     private int row, noteLines;
     private String status = "";
+    private String trackInput = "";
+    private EditBox trackBox;
 
     // color picker state
     private Target editing;
@@ -99,6 +106,7 @@ public class SettingsScreen extends Screen {
         row = 0;
         noteLines = 0;
         hexBox = null;
+        trackBox = null;
 
         pw = Math.min(width - 16, 440);
         ph = Math.min(height - 16, 256);
@@ -117,8 +125,8 @@ public class SettingsScreen extends Screen {
         Config c = Config.INSTANCE;
         int ty = py + 40;
         for (Tab tab : Tab.values()) {
-            ctls.add(new TabCtl(px + 8, ty, SIDE, 19, tab));
-            ty += 21;
+            ctls.add(new TabCtl(px + 8, ty, SIDE, 18, tab));
+            ty += 19;
         }
 
         switch (current) {
@@ -131,6 +139,46 @@ public class SettingsScreen extends Screen {
                 toggle("Yemek bilgisi", () -> c.foodTooltip, v -> c.foodTooltip = v);
                 toggle("Yemek önizleme", () -> c.foodPreview, v -> c.foodPreview = v);
             }
+            case BILGI -> {
+                toggle("Gerçek saat", () -> c.showRealTime, v -> c.showRealTime = v);
+                cycle("Saat biçimi", REAL_TIME_MODES, () -> c.realTimeMode, v -> c.realTimeMode = v);
+                toggle("Oyun saati", () -> c.showGameTime, v -> c.showGameTime = v);
+                cycle("Oyun saati biçimi", GAME_TIME_MODES, () -> c.gameTimeMode, v -> c.gameTimeMode = v);
+                toggle("Yön yazısı", () -> c.showDirection, v -> c.showDirection = v);
+                toggle("Bakış açısı", () -> c.showAngles, v -> c.showAngles = v);
+                toggle("Pusula çubuğu", () -> c.compassBar, v -> c.compassBar = v);
+            }
+            case SAYAC -> {
+                toggle("Eşya sayacı: shulker içindekiler dahil", () -> c.trackShulker, v -> c.trackShulker = v);
+                toggle("Pot sayacı", () -> c.potHud, v -> c.potHud = v);
+                cycle("Pot türü", POT_KINDS, () -> c.potKind, v -> c.potKind = v);
+                toggle("Pot sayacı: shulker içindekiler dahil", () -> c.potShulker, v -> c.potShulker = v);
+                slider("Pot konum X", 0, 500, () -> c.potX, v -> c.potX = v);
+                slider("Pot konum Y", 0, 300, () -> c.potY, v -> c.potY = v);
+            }
+            case TOTEM -> {
+                toggle("Totem sayacı", () -> c.totemHud, v -> c.totemHud = v);
+                toggle("Totem görseli (kapalıysa sadece yazı)", () -> c.totemTexture, v -> c.totemTexture = v);
+                toggle("Totem sayacı: shulker içindekiler dahil", () -> c.totemShulker, v -> c.totemShulker = v);
+                slider("Totem kaydırma X", -60, 60, () -> c.totemX, v -> c.totemX = v);
+                slider("Totem kaydırma Y", -20, 20, () -> c.totemY, v -> c.totemY = v);
+            }
+            case TAKIP -> {
+                toggle("Takip HUD", () -> c.trackerHud, v -> c.trackerHud = v);
+                cycle("Sayı biçimi", TRACK_MODES, () -> c.trackMode, v -> c.trackMode = v);
+                slider("Konum X", 0, 500, () -> c.trackX, v -> c.trackX = v);
+                slider("Konum Y", 0, 300, () -> c.trackY, v -> c.trackY = v);
+                trackRow();
+                int y = nextRow();
+                ctls.add(new NeonButton(cx, y, cw / 2 - 2, 18, () -> "Elindeki eşya", () -> {
+                    Tracker.toggleHeld(minecraft);
+                    status = "Liste güncellendi";
+                    rebuildWidgets();
+                }, false, 0));
+                ctls.add(new NeonButton(cx + cw / 2 + 2, y, cw / 2 - 2, 18, () -> "Tüm eşyalar...",
+                        () -> minecraft.gui.setScreen(new ItemPickerScreen(this)), true, 0));
+                trackList();
+            }
             case KONUM -> {
                 slider("Bilgi kutusu X", 0, 400, () -> c.hudX, v -> c.hudX = v);
                 slider("Bilgi kutusu Y", 0, 300, () -> c.hudY, v -> c.hudY = v);
@@ -138,6 +186,7 @@ public class SettingsScreen extends Screen {
                 slider("Doygunluk Y", -60, 60, () -> c.satY, v -> c.satY = v);
                 slider("PvP HUD X", 0, 400, () -> c.pvpX, v -> c.pvpX = v);
                 slider("PvP HUD Y", 0, 300, () -> c.pvpY, v -> c.pvpY = v);
+                slider("Pusula Y", 0, 200, () -> c.compassY, v -> c.compassY = v);
             }
             case RENKLER -> {
                 themes();
@@ -153,7 +202,9 @@ public class SettingsScreen extends Screen {
                 colorRow("Vurgu 1", () -> c.menuAccent, v -> c.menuAccent = v);
                 colorRow("Vurgu 2", () -> c.menuAccent2, v -> c.menuAccent2 = v);
                 colorRow("Yazı", () -> c.menuText, v -> c.menuText = v);
-                note("Menünün renkleri HUD renklerinden bağımsızdır.");
+                int libraryRow = nextRow();
+                ctls.add(new NeonButton(cx, libraryRow, cw, 18, () -> "Tema kütüphanesi: 100+ hazır tema ve kayıtlar",
+                        () -> minecraft.gui.setScreen(new ThemeScreen(this)), true, 0));
             }
             case ONIZLEME -> {
                 toggle("Shulker önizleme", () -> c.shulkerPreview, v -> c.shulkerPreview = v);
@@ -249,6 +300,43 @@ public class SettingsScreen extends Screen {
         int y = nextRow();
         label(name, y);
         ctls.add(new ColorCtl(cx + cw, y, name, get, set));
+    }
+
+    private void trackRow() {
+        int y = nextRow();
+        label("Kimlik", y);
+        trackBox = new EditBox(font, cx + 44, y, cw - 44 - 108, 18, Component.literal("Kimlik"));
+        trackBox.setMaxLength(64);
+        trackBox.setValue(trackInput);
+        trackBox.setResponder(text -> trackInput = text);
+        addRenderableWidget(trackBox);
+        ctls.add(new NeonButton(cx + cw - 104, y, 50, 18, () -> "Ekle", () -> {
+            status = Tracker.add(trackInput) ? "Eklendi" : "Geçersiz eşya kimliği";
+            rebuildWidgets();
+        }, false, 0));
+        ctls.add(new NeonButton(cx + cw - 52, y, 52, 18, () -> "Çıkar", () -> {
+            status = Tracker.remove(trackInput) ? "Çıkarıldı" : "Listede yok";
+            rebuildWidgets();
+        }, false, 0));
+    }
+
+    private void trackList() {
+        List<String> ids = Config.INSTANCE.trackedItems;
+        int base = cy + row * ROW + 2;
+        String header = ids.isEmpty() ? "Takip listesi boş." : "Takip edilenler (" + ids.size() + ")";
+        labels.add(new Label(header, cx, base, MUTED));
+        for (int i = 0; i < Math.min(2, ids.size()); i++) {
+            String id = ids.get(i);
+            Item item = Tracker.resolve(id);
+            String name = item == null ? id : item.getDefaultInstance().getHoverName().getString();
+            int y = base + 11 + i * 11;
+            labels.add(new Label(name + "  (" + id + ")", cx + 14, y, text()));
+            ctls.add(new NeonButton(cx, y - 1, 10, 10, () -> "×", () -> {
+                Tracker.remove(id);
+                rebuildWidgets();
+            }, false, 0));
+        }
+        if (ids.size() > 2) labels.add(new Label("+" + (ids.size() - 2) + " daha", cx + 200, base, MUTED));
     }
 
     private void cycle(String name, String[] options, IntSupplier get, IntConsumer set) {
@@ -688,7 +776,7 @@ public class SettingsScreen extends Screen {
         if (!status.isEmpty()) g.text(font, status, cardX + 4, py + ph - 22, a, true);
 
         // live sample of the HUD colors under the tab list
-        int sy = py + 40 + Tab.values().length * 21 + 4;
+        int sy = py + 40 + Tab.values().length * 19 + 4;
         if (sy + 32 <= py + ph - 8) {
             rrect(g, px + 8, sy, SIDE, 32, 5, c.backgroundColor);
             rrect(g, px + 8, sy + 4, 2, 24, 1, c.accentColor);
@@ -831,27 +919,27 @@ public class SettingsScreen extends Screen {
     // ---------------------------------------------------------------- drawing helpers
 
     // The menu has its own theme colors, independent of the HUD
-    private static int accent() {
+    static int accent() {
         return opaque(Config.INSTANCE.menuAccent);
     }
 
-    private static int second() {
+    static int second() {
         return opaque(Config.INSTANCE.menuAccent2);
     }
 
-    private static int text() {
+    static int text() {
         return opaque(Config.INSTANCE.menuText);
     }
 
-    private static int opaque(int argb) {
+    static int opaque(int argb) {
         return argb | 0xFF000000;
     }
 
-    private static int alpha(int argb, int a) {
+    static int alpha(int argb, int a) {
         return (Math.max(0, Math.min(255, a)) << 24) | (argb & 0xFFFFFF);
     }
 
-    private static int lerp(int c1, int c2, float t) {
+    static int lerp(int c1, int c2, float t) {
         int a = Math.round(((c1 >>> 24) & 255) * (1 - t) + ((c2 >>> 24) & 255) * t);
         int r = Math.round(((c1 >> 16) & 255) * (1 - t) + ((c2 >> 16) & 255) * t);
         int gr = Math.round(((c1 >> 8) & 255) * (1 - t) + ((c2 >> 8) & 255) * t);
@@ -859,7 +947,7 @@ public class SettingsScreen extends Screen {
         return a << 24 | r << 16 | gr << 8 | bl;
     }
 
-    private static int scaleRgb(int argb, float k) {
+    static int scaleRgb(int argb, float k) {
         int r = Math.round(((argb >> 16) & 255) * k);
         int gr = Math.round(((argb >> 8) & 255) * k);
         int bl = Math.round((argb & 255) * k);
@@ -867,12 +955,12 @@ public class SettingsScreen extends Screen {
     }
 
     // Dark text on bright colors, white text on dark ones
-    private static int contrast(int argb) {
+    static int contrast(int argb) {
         double lum = (0.299 * ((argb >> 16) & 255) + 0.587 * ((argb >> 8) & 255) + 0.114 * (argb & 255)) / 255.0;
         return lum > 0.62 ? 0xFF101018 : 0xFFFFFFFF;
     }
 
-    private static float[] rgbToHsv(int argb) {
+    static float[] rgbToHsv(int argb) {
         float r = ((argb >> 16) & 255) / 255f;
         float gr = ((argb >> 8) & 255) / 255f;
         float bl = (argb & 255) / 255f;
@@ -889,7 +977,7 @@ public class SettingsScreen extends Screen {
         return new float[]{h, max == 0 ? 0 : d / max, max};
     }
 
-    private static int hsvToArgb(float h, float s, float v, int alpha) {
+    static int hsvToArgb(float h, float s, float v, int alpha) {
         h = h - (float) Math.floor(h);
         float h6 = h * 6f;
         int i = (int) h6;
@@ -910,12 +998,12 @@ public class SettingsScreen extends Screen {
     }
 
     // How far a rounded corner is cut in on a given row (row 0 = outermost)
-    private static int inset(int i, int r) {
+    static int inset(int i, int r) {
         double dy = r - i - 0.5;
         return r - (int) Math.round(Math.sqrt(r * r - dy * dy));
     }
 
-    private static void rrect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
+    static void rrect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
         r = Math.min(r, Math.min(w, h) / 2);
         if (r <= 0) {
             g.fill(x, y, x + w, y + h, color);
@@ -929,7 +1017,7 @@ public class SettingsScreen extends Screen {
         }
     }
 
-    private static void gradientRrect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int top, int bottom) {
+    static void gradientRrect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int top, int bottom) {
         r = Math.min(r, Math.min(w, h) / 2);
         for (int i = 0; i < h; i++) {
             int in = 0;
@@ -940,7 +1028,7 @@ public class SettingsScreen extends Screen {
         }
     }
 
-    private static void rrectLine(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
+    static void rrectLine(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
         r = Math.min(r, Math.min(w, h) / 2);
         if (r <= 0) {
             g.fill(x, y, x + w, y + 1, color);
@@ -965,13 +1053,13 @@ public class SettingsScreen extends Screen {
     }
 
     // Soft halo around a shape
-    private static void glow(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
+    static void glow(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
         for (int k = 3; k >= 1; k--) {
             rrect(g, x - k, y - k, w + 2 * k, h + 2 * k, r + k, alpha(color, 0x30 - k * 0x0E));
         }
     }
 
-    private static void hline(GuiGraphicsExtractor g, int x, int y, int w, int from, int to) {
+    static void hline(GuiGraphicsExtractor g, int x, int y, int w, int from, int to) {
         for (int i = 0; i < w; i += 2) {
             g.fill(x + i, y, Math.min(x + w, x + i + 2), y + 1, lerp(from, to, i / (float) Math.max(1, w - 1)));
         }

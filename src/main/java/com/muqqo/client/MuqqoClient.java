@@ -30,11 +30,14 @@ public class MuqqoClient implements ClientModInitializer {
                 "key.muqqo.hud", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
         KeyMapping pvpMode = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.muqqo.pvpmode", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        KeyMapping trackKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.muqqo.track", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Perf.tick(client);
             Cps.poll(client);
             while (pvpMode.consumeClick()) Perf.togglePvp();
+            while (trackKey.consumeClick()) Tracker.toggleHeld(client);
             while (settings.consumeClick()) client.gui.setScreen(new SettingsScreen(null));
             while (toggle.consumeClick()) {
                 Config.INSTANCE.hud = !Config.INSTANCE.hud;
@@ -47,6 +50,10 @@ public class MuqqoClient implements ClientModInitializer {
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("info"), Hud::info);
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("pvp"), PvpHud::render);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("compass"), Compass::render);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("tracker"), Tracker::render);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("pots"), Tracker::renderPots);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("totems"), Tracker::renderTotems);
 
         // Drop the vanilla item list from shulker tooltips since the grid already shows it
         ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
