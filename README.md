@@ -57,15 +57,3 @@ Durum: henüz oyunda tam olarak denenmedi.
 
 **Kaynak paketleri**
 - Modrinth'ten paket arama ve indirme
-
-Henüz yok: 3D Skin Layers.
-
-## Jar nasıl alınır (GitHub, bilgisayara kurulum gerekmez)
-1. github.com'da depo aç ve bu klasörün içindekileri yükle (.github klasörü dahil).
-2. Actions sekmesi > build > bitince "muqqo-client" dosyasını indir.
-   Hata verirse kırmızı adımın çıktısını geliştiriciye gönder.
-3. Zip içindeki jar'ı Fabric API ile birlikte mods klasörüne koy.
-
-"Derleme" = kaynak kodun (yazılı Java dosyaları) oyunun çalıştırabileceği jar dosyasına çevrilmesi. GitHub Actions bunu senin yerine yapar.
-
-Kendi bilgisayarında: JDK 25 ve Gradle ile `gradle build` (çıktı: build/libs).
