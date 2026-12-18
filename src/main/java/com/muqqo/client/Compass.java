@@ -26,17 +26,17 @@ final class Compass {
     }
 
     static String fullName(float bearing) {
-        return FULL[Math.round(bearing / 45f) % 8];
+        return L.t(FULL[Math.round(bearing / 45f) % 8]);
     }
 
-    static void render(GuiGraphicsExtractor g) {
+    static HudLayout.Size draw(GuiGraphicsExtractor g, int x, int y) {
         Config c = Config.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
-        if (!c.hud || !c.compassBar || mc.player == null) return;
+        if (!c.compassBar || mc.player == null) return null;
 
-        int center = g.guiWidth() / 2;
-        int x0 = center - WIDTH / 2;
-        int y0 = c.compassY;
+        int x0 = x;
+        int center = x + WIDTH / 2;
+        int y0 = y;
         float bearing = bearing(mc.player.getYRot());
         float pixelsPerDegree = WIDTH / 180f;
 
@@ -50,7 +50,7 @@ final class Compass {
             if (x < x0 + 1 || x > x0 + WIDTH - 2) continue;
             int norm = Math.floorMod(deg, 360);
             if (norm % 45 == 0) {
-                String label = SHORT[norm / 45];
+                String label = L.t(SHORT[norm / 45]);
                 int half = mc.font.width(label) / 2;
                 if (x - half >= x0 + 1 && x + half <= x0 + WIDTH - 1) {
                     g.text(mc.font, label, x - half, y0 + 3, norm % 90 == 0 ? c.accentColor : c.textColor, true);
@@ -64,5 +64,6 @@ final class Compass {
         g.fill(center - 1, y0 + HEIGHT - 4, center + 1, y0 + HEIGHT - 1, c.accentColor);
         String degrees = Math.round(bearing) % 360 + "°";
         g.text(mc.font, degrees, center - mc.font.width(degrees) / 2, y0 + HEIGHT + 2, c.textColor, true);
+        return new HudLayout.Size(WIDTH, HEIGHT + 12);
     }
 }

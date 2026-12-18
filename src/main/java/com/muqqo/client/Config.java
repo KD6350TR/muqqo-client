@@ -51,6 +51,14 @@ public final class Config {
     // 0 = splash only, 1 = splash + lingering + drinkable
     public int potKind = 0;
     public boolean potShulker = false;
+    // count every potion type on its own
+    public boolean potSplit = false;
+    // when splitting: also tell apart different levels / durations
+    public boolean potVariants = false;
+    // potion types to count (effect ids joined with +); empty means all
+    public java.util.List<String> potFilter = new java.util.ArrayList<>();
+    // "auto" follows the game language, otherwise a code from L.CODES
+    public String language = "auto";
     public int potX = 4;
     public int potY = 160;
 
@@ -60,6 +68,13 @@ public final class Config {
     // offsets from the default spot (between hearts and hunger, above the XP bar)
     public int totemX = 0;
     public int totemY = 0;
+
+    // HUD layout: lines that stand alone, their positions, merged groups, locked elements
+    public java.util.List<String> separateLines = new java.util.ArrayList<>();
+    public java.util.Map<String, int[]> linePos = new java.util.LinkedHashMap<>();
+    public java.util.List<java.util.List<String>> mergedGroups = new java.util.ArrayList<>();
+    public java.util.List<String> lockedElements = new java.util.ArrayList<>();
+    public int compassX = 0;
 
     public boolean trackerHud = true;
     // 0 = total, 1 = stacks + rest, 2 = both

@@ -38,7 +38,7 @@ public class PackScreen extends Screen {
     private String status = "";
 
     public PackScreen(Screen parent) {
-        super(Component.literal("Kaynak paketleri (Modrinth)"));
+        super(Component.literal(L.t("Kaynak paketleri (Modrinth)")));
         this.parent = parent;
     }
 
@@ -48,15 +48,15 @@ public class PackScreen extends Screen {
         search.setValue(query);
         search.setResponder(text -> query = text);
         addRenderableWidget(search);
-        addRenderableWidget(Button.builder(Component.literal("Ara"), b -> search())
+        addRenderableWidget(Button.builder(Component.literal(L.t("Ara")), b -> search())
                 .bounds(width / 2 + 85, 30, 65, 20).build());
 
         for (int i = 0; i < results.size(); i++) {
             Pack pack = results.get(i);
-            addRenderableWidget(Button.builder(Component.literal("İndir: " + pack.title()), b -> download(pack))
+            addRenderableWidget(Button.builder(Component.literal(L.t("İndir") + ": " + pack.title()), b -> download(pack))
                     .bounds(width / 2 - 150, 56 + i * 22, 300, 20).build());
         }
-        addRenderableWidget(Button.builder(Component.literal("Geri"), b -> onClose())
+        addRenderableWidget(Button.builder(Component.literal(L.t("Geri")), b -> onClose())
                 .bounds(width / 2 - 50, height - 28, 100, 20).build());
     }
 
@@ -83,12 +83,12 @@ public class PackScreen extends Screen {
     }
 
     private void search() {
-        status = "Aranıyor...";
+        status = L.t("Aranıyor...");
         String url = "https://api.modrinth.com/v2/search?limit=6&query=" + encode(query) + "&facets="
                 + encode("[[\"project_type:resourcepack\"],[\"versions:" + gameVersion() + "\"]]");
         CompletableFuture.supplyAsync(() -> json(url)).whenComplete((body, error) -> minecraft.execute(() -> {
             if (error != null) {
-                status = "Arama başarısız";
+                status = L.t("Arama başarısız");
                 return;
             }
             results.clear();
@@ -96,13 +96,13 @@ public class PackScreen extends Screen {
                 JsonObject o = hit.getAsJsonObject();
                 results.add(new Pack(o.get("project_id").getAsString(), o.get("title").getAsString()));
             }
-            status = results.isEmpty() ? "Sonuç yok" : "";
+            status = results.isEmpty() ? L.t("Sonuç yok") : "";
             rebuildWidgets();
         }));
     }
 
     private void download(Pack pack) {
-        status = "İndiriliyor: " + pack.title();
+        status = L.t("İndiriliyor") + ": " + pack.title();
         Path folder = minecraft.gameDirectory.toPath().resolve("resourcepacks");
         String url = "https://api.modrinth.com/v2/project/" + pack.id() + "/version?game_versions="
                 + encode("[\"" + gameVersion() + "\"]");
@@ -127,7 +127,7 @@ public class PackScreen extends Screen {
                 throw new IllegalStateException(e.getMessage(), e);
             }
         }).whenComplete((name, error) -> minecraft.execute(() ->
-                status = error != null ? "İndirme başarısız" : "İndi: " + name));
+                status = error != null ? L.t("İndirme başarısız") : L.t("İndi") + ": " + name));
     }
 
     @Override

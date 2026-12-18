@@ -33,7 +33,7 @@ abstract class NeonScreen extends Screen {
 
     protected NeonScreen(String title, Screen parent) {
         super(Component.literal(title));
-        this.heading = title.toUpperCase();
+        this.heading = L.t(title).toUpperCase();
         this.parent = parent;
     }
 
@@ -127,6 +127,7 @@ abstract class NeonScreen extends Screen {
             rrectLine(g, x, y, w, h, 5, alpha(a, hover ? 0xFF : 0x90));
             color = text();
         }
-        g.text(font, label, x + (w - font.width(label)) / 2, y + (h - 8) / 2, color, false);
+        String shown = L.t(label);
+        g.text(font, shown, x + (w - font.width(shown)) / 2, y + (h - 8) / 2, color, false);
     }
 }

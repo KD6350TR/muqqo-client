@@ -16,52 +16,85 @@ final class Hud {
             DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH)
     };
 
-    static void info(GuiGraphicsExtractor g) {
+    // Text of one info line, or null when that line is switched off
+    static String line(String id) {
         Config c = Config.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
-        Cps.poll(mc);
-        if (!c.hud || mc.player == null) return;
+        if (mc.player == null) return null;
+        switch (id) {
+            case "fps":
+                return c.showFps ? "FPS: " + mc.getFps() : null;
+            case "coords":
+                return c.showCoords ? String.format("XYZ: %.0f %.0f %.0f",
+                        mc.player.getX(), mc.player.getY(), mc.player.getZ()) : null;
+            case "dir": {
+                if (!c.showDirection) return null;
+                float bearing = Compass.bearing(mc.player.getYRot());
+                return String.format(Locale.ROOT, "%s: %s %.0f°", L.t("Yön"), Compass.fullName(bearing), bearing);
+            }
+            case "angles":
+                return c.showAngles ? String.format("Yaw: %.1f  Pitch: %.1f",
+                        Compass.wrap(mc.player.getYRot()), mc.player.getXRot()) : null;
+            case "time": {
+                if (!c.showRealTime) return null;
+                int mode = Math.floorMod(c.realTimeMode, TIME_FORMATS.length);
+                return L.t("Saat") + ": " + TIME_FORMATS[mode].format(LocalTime.now());
+            }
+            case "game": {
+                if (!c.showGameTime || mc.level == null) return null;
+                // Clock ticks: 0 is 06:00 in the morning, 24000 ticks make one day
+                long clock = mc.level.getDefaultClockTime();
+                long t = Math.floorMod(clock + 6000L, 24000L);
+                String time = String.format("%02d:%02d", t / 1000, (t % 1000) * 60 / 1000);
+                if (c.gameTimeMode == 1) time += "  " + L.t("Gün") + " " + (Math.floorDiv(clock, 24000L) + 1);
+                return L.t("Oyun") + ": " + time;
+            }
+            case "cps":
+                if (!c.showCps) return null;
+                return switch (c.cpsMode) {
+                    case 1 -> "CPS: " + (Cps.left() + Cps.right());
+                    case 2 -> "CPS: " + Cps.left();
+                    default -> "CPS: " + Cps.left() + " | " + Cps.right();
+                };
+            default:
+                return null;
+        }
+    }
 
+    // The shared box: every line that is not set to stand alone
+    static HudLayout.Size drawInfo(GuiGraphicsExtractor g, int x, int y) {
+        Config c = Config.INSTANCE;
+        Minecraft mc = Minecraft.getInstance();
         List<String> lines = new ArrayList<>();
-        if (c.showFps) lines.add("FPS: " + mc.getFps());
-        if (c.showCoords) lines.add(String.format("XYZ: %.0f %.0f %.0f",
-                mc.player.getX(), mc.player.getY(), mc.player.getZ()));
-        if (c.showDirection) {
-            float bearing = Compass.bearing(mc.player.getYRot());
-            lines.add(String.format("Yön: %s %.0f°", Compass.fullName(bearing), bearing));
+        for (String id : HudLayout.LINES) {
+            if (c.separateLines.contains(id)) continue;
+            String text = line(id);
+            if (text != null) lines.add(text);
         }
-        if (c.showAngles) {
-            lines.add(String.format("Yaw: %.1f  Pitch: %.1f",
-                    Compass.wrap(mc.player.getYRot()), mc.player.getXRot()));
-        }
-        if (c.showRealTime) {
-            int mode = Math.floorMod(c.realTimeMode, TIME_FORMATS.length);
-            lines.add("Saat: " + TIME_FORMATS[mode].format(LocalTime.now()));
-        }
-        if (c.showGameTime && mc.level != null) {
-            // Clock ticks: 0 is 06:00 in the morning, 24000 ticks make one day
-            long clock = mc.level.getDefaultClockTime();
-            long t = Math.floorMod(clock + 6000L, 24000L);
-            String time = String.format("%02d:%02d", t / 1000, (t % 1000) * 60 / 1000);
-            if (c.gameTimeMode == 1) time += "  Gün " + (Math.floorDiv(clock, 24000L) + 1);
-            lines.add("Oyun: " + time);
-        }
-        if (c.showCps) {
-            lines.add(switch (c.cpsMode) {
-                case 1 -> "CPS: " + (Cps.left() + Cps.right());
-                case 2 -> "CPS: " + Cps.left();
-                default -> "CPS: " + Cps.left() + " | " + Cps.right();
-            });
-        }
-        if (lines.isEmpty()) return;
+        if (lines.isEmpty()) return null;
 
         int width = 0;
         for (String line : lines) width = Math.max(width, mc.font.width(line));
-        g.fill(c.hudX, c.hudY, c.hudX + width + 8, c.hudY + lines.size() * 10 + 6, c.backgroundColor);
-        g.fill(c.hudX, c.hudY, c.hudX + 2, c.hudY + lines.size() * 10 + 6, c.accentColor);
+        int h = lines.size() * 10 + 6;
+        g.fill(x, y, x + width + 8, y + h, c.backgroundColor);
+        g.fill(x, y, x + 2, y + h, c.accentColor);
         for (int i = 0; i < lines.size(); i++) {
-            g.text(mc.font, lines.get(i), c.hudX + 5, c.hudY + 4 + i * 10, c.textColor, true);
+            g.text(mc.font, lines.get(i), x + 5, y + 4 + i * 10, c.textColor, true);
         }
+        return new HudLayout.Size(width + 8, h);
+    }
+
+    // One line in its own small box
+    static HudLayout.Size drawLine(GuiGraphicsExtractor g, String id, int x, int y) {
+        Config c = Config.INSTANCE;
+        Minecraft mc = Minecraft.getInstance();
+        String text = line(id);
+        if (text == null) return null;
+        int w = mc.font.width(text) + 8;
+        g.fill(x, y, x + w, y + 14, c.backgroundColor);
+        g.fill(x, y, x + 2, y + 14, c.accentColor);
+        g.text(mc.font, text, x + 5, y + 3, c.textColor, true);
+        return new HudLayout.Size(w, 14);
     }
 
     static void saturation(GuiGraphicsExtractor g) {

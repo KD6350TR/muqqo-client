@@ -19,8 +19,9 @@ import java.util.function.Supplier;
 // Settings menu. Everything is drawn by hand (neon glass look) and clicks are handled in this class.
 public class SettingsScreen extends Screen {
     private enum Tab {
-        GENEL("Genel"), BILGI("Bilgi"), TAKIP("Takip"), SAYAC("Eşya / Pot"), TOTEM("Totem"), KONUM("Konum"), RENKLER("HUD renk"), MENU("Menü"), ONIZLEME("Önizleme"),
-        PVP("PvP"), PERFORMANS("Performans"), PAKETLER("Paketler");
+        GENEL("Genel"), DUZENLE("HUD düzenle"), BILGI("Saat ve yön"), TAKIP("Eşya sayacı"), SAYAC("Pot sayacı"),
+        TOTEM("Totem sayacı"), PVP("PvP HUD"), KONUM("Hassas konum"), RENKLER("HUD renkleri"), MENU("Menü renkleri"),
+        ONIZLEME("Önizlemeler"), PERFORMANS("Performans"), PAKETLER("Kaynak paketi");
 
         final String label;
 
@@ -29,7 +30,11 @@ public class SettingsScreen extends Screen {
         }
     }
 
-    private record Label(String text, int x, int y, int color) {}
+    private record Label(String text, int x, int y, int color) {
+        Label {
+            text = L.t(text);
+        }
+    }
     private record Theme(String name, int text, int background, int accent, int saturation, int gui, int preview) {}
     private record MenuTheme(String name, int accent, int accent2, int bg) {}
     private record Target(String name, IntSupplier get, IntConsumer set, int original) {}
@@ -58,7 +63,7 @@ public class SettingsScreen extends Screen {
     private static final String[] TRACK_MODES = {"Toplam", "Stack + artan", "İkisi de"};
     private static final String[] COUNT_MODES = {"Slot slot", "Toplam", "Stack + artan"};
 
-    private static final int SIDE = 88;
+    private static final int SIDE = 104;
     private static final int ROW = 22;
     private static final int WHEEL_CELLS = 22;   // wheel radius in 2px cells
     private static final int WHEEL_R = WHEEL_CELLS * 2;
@@ -77,7 +82,7 @@ public class SettingsScreen extends Screen {
     private int px, py, pw, ph;        // panel
     private int cardX, cardY, cardW, cardH;
     private int cx, cy, cw;            // content inside the card
-    private int row, noteLines;
+    private int row, noteLines, tabStep = 19;
     private String status = "";
     private String trackInput = "";
     private EditBox trackBox;
@@ -108,44 +113,54 @@ public class SettingsScreen extends Screen {
         hexBox = null;
         trackBox = null;
 
-        pw = Math.min(width - 16, 440);
-        ph = Math.min(height - 16, 256);
-        px = (width - pw) / 2;
-        py = (height - ph) / 2;
+        // full screen
+        pw = width;
+        ph = height;
+        px = 0;
+        py = 0;
         cardX = px + SIDE + 16;
         cardY = py + 38;
         cardW = pw - SIDE - 24;
         cardH = ph - 38 - 36;
         cx = cardX + 10;
-        cw = cardW - 20;
+        cw = Math.min(cardW - 20, 420);
         cy = cardY + 8;
         mx0 = px + (pw - MW) / 2;
         my0 = py + (ph - MH) / 2;
 
         Config c = Config.INSTANCE;
+        HudLayout.editStamp = 0;
+        if (current == Tab.DUZENLE) current = Tab.GENEL;
         int ty = py + 40;
+        tabStep = Math.max(14, Math.min(19, (ph - 48) / Tab.values().length));
         for (Tab tab : Tab.values()) {
-            ctls.add(new TabCtl(px + 8, ty, SIDE, 18, tab));
-            ty += 19;
+            ctls.add(new TabCtl(px + 8, ty, SIDE, tabStep - 1, tab));
+            ty += tabStep;
         }
 
         switch (current) {
             case GENEL -> {
+                int langRow = nextRow();
+                label("Dil", langRow);
+                ctls.add(new NeonButton(cx + cw - 190, langRow, 190, 18, SettingsScreen::languageLabel, () -> {
+                    cycleLanguage();
+                    rebuildWidgets();
+                }, false, 0));
                 toggle("HUD", () -> c.hud, v -> c.hud = v);
-                toggle("FPS göstergesi", () -> c.showFps, v -> c.showFps = v);
-                toggle("Koordinatlar", () -> c.showCoords, v -> c.showCoords = v);
-                toggle("CPS göstergesi", () -> c.showCps, v -> c.showCps = v);
-                toggle("Doygunluk çubuğu", () -> c.saturationBar, v -> c.saturationBar = v);
-                toggle("Yemek bilgisi", () -> c.foodTooltip, v -> c.foodTooltip = v);
-                toggle("Yemek önizleme", () -> c.foodPreview, v -> c.foodPreview = v);
+                togglePair("FPS göstergesi", () -> c.showFps, v -> c.showFps = v, "fps");
+                togglePair("Koordinatlar", () -> c.showCoords, v -> c.showCoords = v, "coords");
+                togglePair("CPS göstergesi", () -> c.showCps, v -> c.showCps = v, "cps");
+                int editRow = nextRow();
+                ctls.add(new NeonButton(cx, editRow, cw, 18, () -> "HUD'u sürükleyerek düzenle",
+                        () -> minecraft.gui.setScreen(new HudEditScreen(this)), true, 0));
             }
             case BILGI -> {
-                toggle("Gerçek saat", () -> c.showRealTime, v -> c.showRealTime = v);
+                togglePair("Gerçek saat", () -> c.showRealTime, v -> c.showRealTime = v, "time");
                 cycle("Saat biçimi", REAL_TIME_MODES, () -> c.realTimeMode, v -> c.realTimeMode = v);
-                toggle("Oyun saati", () -> c.showGameTime, v -> c.showGameTime = v);
+                togglePair("Oyun saati", () -> c.showGameTime, v -> c.showGameTime = v, "game");
                 cycle("Oyun saati biçimi", GAME_TIME_MODES, () -> c.gameTimeMode, v -> c.gameTimeMode = v);
-                toggle("Yön yazısı", () -> c.showDirection, v -> c.showDirection = v);
-                toggle("Bakış açısı", () -> c.showAngles, v -> c.showAngles = v);
+                togglePair("Yön yazısı", () -> c.showDirection, v -> c.showDirection = v, "dir");
+                togglePair("Bakış açısı", () -> c.showAngles, v -> c.showAngles = v, "angles");
                 toggle("Pusula çubuğu", () -> c.compassBar, v -> c.compassBar = v);
             }
             case SAYAC -> {
@@ -153,26 +168,31 @@ public class SettingsScreen extends Screen {
                 toggle("Pot sayacı", () -> c.potHud, v -> c.potHud = v);
                 cycle("Pot türü", POT_KINDS, () -> c.potKind, v -> c.potKind = v);
                 toggle("Pot sayacı: shulker içindekiler dahil", () -> c.potShulker, v -> c.potShulker = v);
-                slider("Pot konum X", 0, 500, () -> c.potX, v -> c.potX = v);
-                slider("Pot konum Y", 0, 300, () -> c.potY, v -> c.potY = v);
+                toggle("Her iksiri ayrı say", () -> c.potSplit, v -> c.potSplit = v);
+                toggle("Süre/seviye farklıysa ayrı say", () -> c.potVariants, v -> c.potVariants = v);
+                int pickRow = nextRow();
+                ctls.add(new NeonButton(cx, pickRow, cw, 18, () -> L.t("Sayılacak iksirleri seç...") + "  ("
+                        + c.potFilter.size() + ")", () -> minecraft.gui.setScreen(new PotPickerScreen(this)), true, 0));
+                slider("Pot konum X", 0, 500, () -> c.potX, v -> c.potX = v, "pots");
+                slider("Pot konum Y", 0, 300, () -> c.potY, v -> c.potY = v, "pots");
             }
             case TOTEM -> {
                 toggle("Totem sayacı", () -> c.totemHud, v -> c.totemHud = v);
                 toggle("Totem görseli (kapalıysa sadece yazı)", () -> c.totemTexture, v -> c.totemTexture = v);
                 toggle("Totem sayacı: shulker içindekiler dahil", () -> c.totemShulker, v -> c.totemShulker = v);
-                slider("Totem kaydırma X", -60, 60, () -> c.totemX, v -> c.totemX = v);
-                slider("Totem kaydırma Y", -20, 20, () -> c.totemY, v -> c.totemY = v);
+                slider("Totem kaydırma X", -60, 60, () -> c.totemX, v -> c.totemX = v, "totem");
+                slider("Totem kaydırma Y", -20, 20, () -> c.totemY, v -> c.totemY = v, "totem");
             }
             case TAKIP -> {
                 toggle("Takip HUD", () -> c.trackerHud, v -> c.trackerHud = v);
                 cycle("Sayı biçimi", TRACK_MODES, () -> c.trackMode, v -> c.trackMode = v);
-                slider("Konum X", 0, 500, () -> c.trackX, v -> c.trackX = v);
-                slider("Konum Y", 0, 300, () -> c.trackY, v -> c.trackY = v);
+                slider("Konum X", 0, 500, () -> c.trackX, v -> c.trackX = v, "tracker");
+                slider("Konum Y", 0, 300, () -> c.trackY, v -> c.trackY = v, "tracker");
                 trackRow();
                 int y = nextRow();
                 ctls.add(new NeonButton(cx, y, cw / 2 - 2, 18, () -> "Elindeki eşya", () -> {
                     Tracker.toggleHeld(minecraft);
-                    status = "Liste güncellendi";
+                    status = L.t("Liste güncellendi");
                     rebuildWidgets();
                 }, false, 0));
                 ctls.add(new NeonButton(cx + cw / 2 + 2, y, cw / 2 - 2, 18, () -> "Tüm eşyalar...",
@@ -180,13 +200,14 @@ public class SettingsScreen extends Screen {
                 trackList();
             }
             case KONUM -> {
-                slider("Bilgi kutusu X", 0, 400, () -> c.hudX, v -> c.hudX = v);
-                slider("Bilgi kutusu Y", 0, 300, () -> c.hudY, v -> c.hudY = v);
+                slider("Bilgi kutusu X", 0, 400, () -> c.hudX, v -> c.hudX = v, "info");
+                slider("Bilgi kutusu Y", 0, 300, () -> c.hudY, v -> c.hudY = v, "info");
                 slider("Doygunluk X", -60, 60, () -> c.satX, v -> c.satX = v);
                 slider("Doygunluk Y", -60, 60, () -> c.satY, v -> c.satY = v);
-                slider("PvP HUD X", 0, 400, () -> c.pvpX, v -> c.pvpX = v);
-                slider("PvP HUD Y", 0, 300, () -> c.pvpY, v -> c.pvpY = v);
-                slider("Pusula Y", 0, 200, () -> c.compassY, v -> c.compassY = v);
+                slider("PvP HUD X", 0, 400, () -> c.pvpX, v -> c.pvpX = v, "pvp");
+                slider("PvP HUD Y", 0, 300, () -> c.pvpY, v -> c.pvpY = v, "pvp");
+                slider("Pusula X (ortadan)", -300, 300, () -> c.compassX, v -> c.compassX = v, "compass");
+                slider("Pusula Y", 0, 200, () -> c.compassY, v -> c.compassY = v, "compass");
             }
             case RENKLER -> {
                 themes();
@@ -216,6 +237,9 @@ public class SettingsScreen extends Screen {
                         () -> c.shulkerCountMode = Math.floorMod(c.shulkerCountMode + 1, COUNT_MODES.length),
                         false, 0));
                 slider("Harita boyu", 32, 256, () -> c.mapSize, v -> c.mapSize = v);
+                toggle("Doygunluk çubuğu", () -> c.saturationBar, v -> c.saturationBar = v);
+                toggle("Yemek bilgisi", () -> c.foodTooltip, v -> c.foodTooltip = v);
+                toggle("Yemek önizleme", () -> c.foodPreview, v -> c.foodPreview = v);
             }
             case PVP -> {
                 toggle("PvP HUD", () -> c.pvpHud, v -> c.pvpHud = v);
@@ -224,7 +248,7 @@ public class SettingsScreen extends Screen {
                 toggle("İksir süreleri", () -> c.pvpEffects, v -> c.pvpEffects = v);
                 cycle("İksir görünümü", EFFECT_MODES, () -> c.effectMode, v -> c.effectMode = v);
                 cycle("CPS gösterimi", CPS_MODES, () -> c.cpsMode, v -> c.cpsMode = v);
-                note("Konumunu Konum sekmesinden ayarlayabilirsin.");
+                note("Konumunu \"HUD düzenle\" sekmesinden sürükleyerek ayarla.");
             }
             case PERFORMANS -> {
                 toggle("Arka planda FPS düşür", () -> c.limitUnfocused, v -> c.limitUnfocused = v);
@@ -234,11 +258,11 @@ public class SettingsScreen extends Screen {
                 label("PvP modu", pvpRow);
                 ctls.add(new NeonButton(cx + cw - 150, pvpRow, 72, 18, () -> "Uygula", () -> {
                     Perf.applyPvp();
-                    status = "PvP modu açık";
+                    status = L.t("PvP modu açık");
                 }, false, 0));
                 ctls.add(new NeonButton(cx + cw - 74, pvpRow, 74, 18, () -> "Geri al", () -> {
                     Perf.restorePvp();
-                    status = "Eski ayarlara dönüldü";
+                    status = L.t("Eski ayarlara dönüldü");
                 }, false, 0));
                 note("Hazır ayarlar çizim, simülasyon ve varlık mesafesini,");
                 note("biyom geçişini ve gölgeleri değiştirir.");
@@ -272,6 +296,22 @@ public class SettingsScreen extends Screen {
         }
     }
 
+    private static String languageLabel() {
+        String chosen = Config.INSTANCE.language;
+        if (chosen == null || chosen.equals("auto")) return L.t("Otomatik (oyun dili)");
+        for (int i = 0; i < L.CODES.length; i++) if (L.CODES[i].equals(chosen)) return L.NAMES[i];
+        return L.t("Otomatik (oyun dili)");
+    }
+
+    private static void cycleLanguage() {
+        Config c = Config.INSTANCE;
+        int idx = -1;   // -1 = auto
+        for (int i = 0; i < L.CODES.length; i++) if (L.CODES[i].equals(c.language)) idx = i;
+        idx++;
+        c.language = idx >= L.CODES.length ? "auto" : L.CODES[idx];
+        Config.save();
+    }
+
     private int nextRow() {
         return cy + row++ * ROW;
     }
@@ -288,6 +328,25 @@ public class SettingsScreen extends Screen {
         int y = nextRow();
         label(name, y);
         ctls.add(new ToggleCtl(cx, y, cw, get, set));
+    }
+
+    // Position slider that does nothing while the element is locked in the HUD editor
+    private void slider(String name, int min, int max, IntSupplier get, IntConsumer set, String lockId) {
+        String shown = HudLayout.isLocked(lockId) ? L.t(name) + " " + L.t("(kilitli)") : name;
+        slider(shown, min, max, get, v -> {
+            if (!HudLayout.isLocked(lockId)) set.accept(v);
+        });
+    }
+
+    // A show/hide switch with a second switch "Ayrı dursun" (separate box) next to it
+    private void togglePair(String name, BooleanSupplier get, Consumer<Boolean> set, String lineId) {
+        Config c = Config.INSTANCE;
+        int y = nextRow();
+        label(name, y);
+        ctls.add(new ToggleCtl(cx, y, cw - 130, get, set));
+        labels.add(new Label("Ayrı dursun", cx + cw - 120, y + 5, MUTED));
+        ctls.add(new ToggleCtl(cx + cw - 120, y, 120, () -> c.separateLines.contains(lineId),
+                v -> HudLayout.setSeparate(lineId, v)));
     }
 
     private void slider(String name, int min, int max, IntSupplier get, IntConsumer set) {
@@ -311,11 +370,11 @@ public class SettingsScreen extends Screen {
         trackBox.setResponder(text -> trackInput = text);
         addRenderableWidget(trackBox);
         ctls.add(new NeonButton(cx + cw - 104, y, 50, 18, () -> "Ekle", () -> {
-            status = Tracker.add(trackInput) ? "Eklendi" : "Geçersiz eşya kimliği";
+            status = L.t(Tracker.add(trackInput) ? "Eklendi" : "Geçersiz eşya kimliği");
             rebuildWidgets();
         }, false, 0));
         ctls.add(new NeonButton(cx + cw - 52, y, 52, 18, () -> "Çıkar", () -> {
-            status = Tracker.remove(trackInput) ? "Çıkarıldı" : "Listede yok";
+            status = L.t(Tracker.remove(trackInput) ? "Çıkarıldı" : "Listede yok");
             rebuildWidgets();
         }, false, 0));
     }
@@ -323,7 +382,7 @@ public class SettingsScreen extends Screen {
     private void trackList() {
         List<String> ids = Config.INSTANCE.trackedItems;
         int base = cy + row * ROW + 2;
-        String header = ids.isEmpty() ? "Takip listesi boş." : "Takip edilenler (" + ids.size() + ")";
+        String header = ids.isEmpty() ? "Takip listesi boş." : L.f("Takip edilenler (%d)", ids.size());
         labels.add(new Label(header, cx, base, MUTED));
         for (int i = 0; i < Math.min(2, ids.size()); i++) {
             String id = ids.get(i);
@@ -336,14 +395,14 @@ public class SettingsScreen extends Screen {
                 rebuildWidgets();
             }, false, 0));
         }
-        if (ids.size() > 2) labels.add(new Label("+" + (ids.size() - 2) + " daha", cx + 200, base, MUTED));
+        if (ids.size() > 2) labels.add(new Label(L.f("+%d daha", ids.size() - 2), cx + 200, base, MUTED));
     }
 
     private void cycle(String name, String[] options, IntSupplier get, IntConsumer set) {
         int y = nextRow();
         label(name, y);
         ctls.add(new NeonButton(cx + cw - 110, y, 110, 18,
-                () -> options[Math.floorMod(get.getAsInt(), options.length)],
+                () -> L.t(options[Math.floorMod(get.getAsInt(), options.length)]),
                 () -> set.accept(Math.floorMod(get.getAsInt() + 1, options.length)), false, 0));
     }
 
@@ -382,7 +441,7 @@ public class SettingsScreen extends Screen {
             Perf.Preset p = all[i];
             ctls.add(new NeonButton(cx + i * (w + 4), y, w, 18, () -> p.label, () -> {
                 Perf.apply(p);
-                status = "Uygulandı: " + p.label;
+                status = L.t("Uygulandı") + ": " + L.t(p.label);
             }, false, 0));
         }
     }
@@ -442,11 +501,15 @@ public class SettingsScreen extends Screen {
             } else if (hovered()) {
                 rrect(g, x, y, w, h, 5, 0x18FFFFFF);
             }
-            g.text(font, tab.label, x + 14, y + 6, active ? 0xFFFFFFFF : 0xFFB8BCC8, true);
+            g.text(font, L.t(tab.label), x + 14, y + (h - 8) / 2, active ? 0xFFFFFFFF : 0xFFB8BCC8, true);
         }
 
         @Override
         void click(double mx, double my) {
+            if (tab == Tab.DUZENLE) {
+                minecraft.gui.setScreen(new HudEditScreen(SettingsScreen.this));
+                return;
+            }
             current = tab;
             rebuildWidgets();
         }
@@ -773,10 +836,10 @@ public class SettingsScreen extends Screen {
 
         for (Ctl ctl : ctls) ctl.draw(g);
         for (Label label : labels) g.text(font, label.text(), label.x(), label.y(), label.color(), true);
-        if (!status.isEmpty()) g.text(font, status, cardX + 4, py + ph - 22, a, true);
+        if (!status.isEmpty()) g.text(font, L.t(status), cardX + 4, py + ph - 22, a, true);
 
         // live sample of the HUD colors under the tab list
-        int sy = py + 40 + Tab.values().length * 19 + 4;
+        int sy = py + 40 + Tab.values().length * tabStep + 4;
         if (sy + 32 <= py + ph - 8) {
             rrect(g, px + 8, sy, SIDE, 32, 5, c.backgroundColor);
             rrect(g, px + 8, sy + 4, 2, 24, 1, c.accentColor);
@@ -842,8 +905,8 @@ public class SettingsScreen extends Screen {
         g.fill(rx, my0 + 38, rx + 44, my0 + 62, currentArgb());
         checker(g, rx + 48, my0 + 38, 44, 24);
         g.fill(rx + 48, my0 + 38, rx + 92, my0 + 62, editing.original());
-        g.text(font, "Yeni", rx + 2, my0 + 52, contrast(opaque(currentArgb())), false);
-        g.text(font, "Eski", rx + 50, my0 + 52, contrast(opaque(editing.original())), false);
+        g.text(font, L.t("Yeni"), rx + 2, my0 + 52, contrast(opaque(currentArgb())), false);
+        g.text(font, L.t("Eski"), rx + 50, my0 + 52, contrast(opaque(editing.original())), false);
 
         // quick palette
         for (int i = 0; i < PALETTE.length; i++) {
@@ -913,7 +976,8 @@ public class SettingsScreen extends Screen {
             rrect(g, x + 6, y + h / 2 - 3, 6, 6, 3, opaque(dot));
             offset = 5;
         }
-        g.text(font, text, x + (w - font.width(text)) / 2 + offset, y + (h - 8) / 2, textColor, false);
+        String shown = L.t(text);
+        g.text(font, shown, x + (w - font.width(shown)) / 2 + offset, y + (h - 8) / 2, textColor, false);
     }
 
     // ---------------------------------------------------------------- drawing helpers

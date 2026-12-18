@@ -14,12 +14,13 @@ final class PvpHud {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND
     };
 
-    static void render(GuiGraphicsExtractor g) {
+    static HudLayout.Size draw(GuiGraphicsExtractor g, int x0, int y0) {
         Config c = Config.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
-        if (!c.hud || !c.pvpHud || mc.player == null) return;
+        if (!c.pvpHud || mc.player == null) return null;
 
-        int y = c.pvpY;
+        int y = y0;
+        int maxW = 0;
         for (EquipmentSlot slot : SLOTS) {
             boolean offhand = slot == EquipmentSlot.OFFHAND;
             if (offhand ? !c.pvpOffhand : !c.pvpArmor) continue;
@@ -29,42 +30,47 @@ final class PvpHud {
             String text = stack.isDamageableItem()
                     ? (stack.getMaxDamage() - stack.getDamageValue()) + "/" + stack.getMaxDamage()
                     : "x" + stack.getCount();
-            g.fill(c.pvpX, y, c.pvpX + 24 + mc.font.width(text), y + 18, c.backgroundColor);
-            g.item(stack, c.pvpX + 1, y + 1);
-            g.text(mc.font, text, c.pvpX + 21, y + 5, c.textColor, true);
+            int w = 24 + mc.font.width(text);
+            g.fill(x0, y, x0 + w, y + 18, c.backgroundColor);
+            g.item(stack, x0 + 1, y + 1);
+            g.text(mc.font, text, x0 + 21, y + 5, c.textColor, true);
+            maxW = Math.max(maxW, w);
             y += 19;
         }
 
-        if (!c.pvpEffects) return;
-        // effectMode: 0 = icon + name, 1 = icon only, 2 = name only
-        boolean icon = c.effectMode != 2;
-        boolean name = c.effectMode != 1;
-        for (MobEffectInstance effect : mc.player.getActiveEffects()) {
-            String level = effect.getAmplifier() > 0 ? Integer.toString(effect.getAmplifier() + 1) : "";
-            String label = "";
-            if (name) {
-                label = effect.getEffect().value().getDisplayName().getString();
-                if (!level.isEmpty()) label += " " + level;
-                label += "  ";
-            } else if (!level.isEmpty()) {
-                label = level + "  ";
-            }
-            int seconds = effect.getDuration() / 20;
-            String time = effect.isInfiniteDuration() ? "∞" : String.format("%d:%02d", seconds / 60, seconds % 60);
-            String text = label + time;
-
-            int height = icon ? 18 : 12;
-            int textX = c.pvpX + (icon ? 21 : 3);
-            g.fill(c.pvpX, y, textX + mc.font.width(text) + 3, y + height, c.backgroundColor);
-            if (icon) {
-                Identifier id = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
-                if (id != null) {
-                    g.blitSprite(GuiPipeline.TEXTURED, id.withPrefix("mob_effect/"),
-                            c.pvpX + 2, y + 1, 16, 16);
+        if (c.pvpEffects) {
+            // effectMode: 0 = icon + name, 1 = icon only, 2 = name only
+            boolean icon = c.effectMode != 2;
+            boolean name = c.effectMode != 1;
+            for (MobEffectInstance effect : mc.player.getActiveEffects()) {
+                String level = effect.getAmplifier() > 0 ? Integer.toString(effect.getAmplifier() + 1) : "";
+                String label = "";
+                if (name) {
+                    label = effect.getEffect().value().getDisplayName().getString();
+                    if (!level.isEmpty()) label += " " + level;
+                    label += "  ";
+                } else if (!level.isEmpty()) {
+                    label = level + "  ";
                 }
+                int seconds = effect.getDuration() / 20;
+                String time = effect.isInfiniteDuration() ? "∞" : String.format("%d:%02d", seconds / 60, seconds % 60);
+                String text = label + time;
+
+                int height = icon ? 18 : 12;
+                int textX = x0 + (icon ? 21 : 3);
+                int w = textX - x0 + mc.font.width(text) + 3;
+                g.fill(x0, y, x0 + w, y + height, c.backgroundColor);
+                if (icon) {
+                    Identifier id = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
+                    if (id != null) {
+                        g.blitSprite(GuiPipeline.TEXTURED, id.withPrefix("mob_effect/"), x0 + 2, y + 1, 16, 16);
+                    }
+                }
+                g.text(mc.font, text, textX, y + (icon ? 5 : 2), c.textColor, true);
+                maxW = Math.max(maxW, w);
+                y += height + 1;
             }
-            g.text(mc.font, text, textX, y + (icon ? 5 : 2), c.textColor, true);
-            y += height + 1;
         }
+        return y > y0 ? new HudLayout.Size(maxW, y - y0 - 1) : null;
     }
 }

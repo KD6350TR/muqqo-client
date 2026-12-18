@@ -105,13 +105,13 @@ final class ItemPickerScreen extends NeonScreen {
         }
 
         if (shown.isEmpty()) {
-            g.text(font, "Sonuç yok", gx + 4, gy + 6, 0xFF9AA0A6, true);
+            g.text(font, L.t("Sonuç yok"), gx + 4, gy + 6, 0xFF9AA0A6, true);
         }
         if (hovered != null) {
             g.text(font, hovered.name(), gx, py + 190, accent(), true);
             g.text(font, hovered.id(), gx, py + 201, 0xFF9AA0A6, true);
         }
-        String info = "Sayfa " + (page + 1) + "/" + pageCount() + "  ·  " + shown.size() + " eşya  ·  Takipte: " + tracked.size();
+        String info = L.f("Sayfa %d/%d  ·  %d eşya  ·  Takipte: %d", page + 1, pageCount(), shown.size(), tracked.size());
         g.text(font, info, px + 80, py + ph - 24, text(), true);
     }
 

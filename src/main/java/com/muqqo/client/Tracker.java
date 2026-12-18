@@ -8,12 +8,16 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 // Shows how many of the chosen items are in the inventory, as an icon with the count underneath
 final class Tracker {
@@ -71,73 +75,128 @@ final class Tracker {
         return countWhere(mc, s -> s.is(item), Config.INSTANCE.trackShulker);
     }
 
-    // Counts matching stacks in the inventory, optionally also inside shulker boxes / other containers carried
-    static int countWhere(Minecraft mc, java.util.function.Predicate<ItemStack> match, boolean inContainers) {
+    // Visits every stack in the inventory, and optionally the contents of shulker boxes and other containers
+    static void scan(Minecraft mc, boolean inContainers, java.util.function.Consumer<ItemStack> sink) {
         Inventory inventory = mc.player.getInventory();
-        int total = 0;
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) continue;
-            if (match.test(stack)) total += stack.getCount();
+            sink.accept(stack);
             if (inContainers) {
                 ItemContainerContents contents = stack.get(DataComponents.CONTAINER);
                 if (contents != null) {
-                    for (ItemStackTemplate template : contents.nonEmptyItems()) {
-                        ItemStack inner = template.create();
-                        if (match.test(inner)) total += inner.getCount();
-                    }
+                    for (ItemStackTemplate template : contents.nonEmptyItems()) sink.accept(template.create());
                 }
             }
         }
-        return total;
     }
 
-    private static boolean isPot(ItemStack s) {
-        if (Config.INSTANCE.potKind == 0) return s.is(Items.SPLASH_POTION);
-        return s.is(Items.SPLASH_POTION) || s.is(Items.LINGERING_POTION) || s.is(Items.POTION);
+    // Counts matching stacks in the inventory, optionally also inside shulker boxes / other containers carried
+    static int countWhere(Minecraft mc, java.util.function.Predicate<ItemStack> match, boolean inContainers) {
+        int[] total = {0};
+        scan(mc, inContainers, s -> {
+            if (match.test(s)) total[0] += s.getCount();
+        });
+        return total[0];
     }
 
-    // Potion counter: one box, splash potion icon with the count underneath
-    static void renderPots(GuiGraphicsExtractor g) {
-        Config c = Config.INSTANCE;
-        Minecraft mc = Minecraft.getInstance();
-        if (!c.hud || !c.potHud || mc.player == null) return;
-        int total = countWhere(mc, Tracker::isPot, c.potShulker);
-        String text = Integer.toString(total);
-        int cell = Math.max(22, mc.font.width(text) + 6);
-        g.fill(c.potX, c.potY, c.potX + cell, c.potY + 33, c.backgroundColor);
-        g.fill(c.potX, c.potY, c.potX + cell, c.potY + 1, c.accentColor);
-        g.item(Items.SPLASH_POTION.getDefaultInstance(), c.potX + (cell - 16) / 2, c.potY + 4);
-        g.text(mc.font, text, c.potX + (cell - mc.font.width(text)) / 2, c.potY + 22, total == 0 ? 0xFFFF5555 : c.textColor, true);
-    }
+    private static final class PotEntry {
+        final ItemStack icon;
+        final MobEffectInstance first;
+        int count;
 
-    // Totem counter: sits above the XP bar between the hearts and the hunger bar, number drawn over the totem
-    static void renderTotems(GuiGraphicsExtractor g) {
-        Config c = Config.INSTANCE;
-        Minecraft mc = Minecraft.getInstance();
-        if (!c.hud || !c.totemHud || mc.player == null) return;
-        if (mc.player.isCreative() || mc.player.isSpectator()) return;
-        int total = countWhere(mc, s -> s.is(Items.TOTEM_OF_UNDYING), c.totemShulker);
-        String text = Integer.toString(total);
-        int cx = g.guiWidth() / 2 + c.totemX;
-        int y = g.guiHeight() - 42 + c.totemY;
-        int color = total == 0 ? 0xFFFF5555 : 0xFFFFFFFF;
-        if (c.totemTexture) {
-            g.item(Items.TOTEM_OF_UNDYING.getDefaultInstance(), cx - 8, y);
-            // number on top of the texture, bottom right like vanilla stack counts
-            g.text(mc.font, text, cx + 8 - mc.font.width(text), y + 8, color, true);
-        } else {
-            g.text(mc.font, text, cx - mc.font.width(text) / 2, y + 4, color, true);
+        PotEntry(ItemStack icon, MobEffectInstance first) {
+            this.icon = icon;
+            this.first = first;
         }
     }
 
-    static void render(GuiGraphicsExtractor g) {
+    // Potion counter: icon with the count underneath; one box for all, or one box per potion type
+    static HudLayout.Size drawPots(GuiGraphicsExtractor g, int x0, int y0) {
         Config c = Config.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
-        if (!c.hud || !c.trackerHud || mc.player == null || c.trackedItems.isEmpty()) return;
+        if (!c.potHud || mc.player == null) return null;
+
+        Map<String, PotEntry> entries = new LinkedHashMap<>();
+        int[] all = {0};
+        scan(mc, c.potShulker, s -> {
+            if (!Pots.isPotion(s)) return;
+            List<MobEffectInstance> effects = Pots.effects(s);
+            if (effects.isEmpty()) return;
+            String type = Pots.typeKey(effects);
+            if (!c.potFilter.isEmpty() && !c.potFilter.contains(type)) return;
+            all[0] += s.getCount();
+            if (!c.potSplit) return;
+            String key = c.potVariants ? Pots.variantKey(effects) : type;
+            PotEntry entry = entries.computeIfAbsent(key, k -> new PotEntry(s.copyWithCount(1), effects.get(0)));
+            entry.count += s.getCount();
+        });
+
+        List<String[]> cells = new ArrayList<>();   // {count, second line}
+        List<ItemStack> icons = new ArrayList<>();
+        if (!c.potSplit || entries.isEmpty()) {
+            cells.add(new String[]{Integer.toString(c.potSplit ? 0 : all[0]), null});
+            icons.add(Items.SPLASH_POTION.getDefaultInstance());
+        } else {
+            for (PotEntry e : entries.values()) {
+                String second = null;
+                if (c.potVariants) {
+                    String level = e.first.getAmplifier() > 0 ? Pots.level(e.first.getAmplifier()) + " " : "";
+                    second = level + Pots.time(e.first.getDuration());
+                }
+                cells.add(new String[]{Integer.toString(e.count), second});
+                icons.add(e.icon);
+            }
+        }
+
+        int x = x0;
+        int maxH = 0;
+        for (int i = 0; i < cells.size(); i++) {
+            String first = cells.get(i)[0];
+            String second = cells.get(i)[1];
+            int textWidth = Math.max(mc.font.width(first), second == null ? 0 : mc.font.width(second));
+            int cell = Math.max(22, textWidth + 6);
+            int height = 22 + (second == null ? 11 : 21);
+            boolean empty = first.equals("0");
+            g.fill(x, y0, x + cell, y0 + height, c.backgroundColor);
+            g.fill(x, y0, x + cell, y0 + 1, c.accentColor);
+            g.item(icons.get(i), x + (cell - 16) / 2, y0 + 4);
+            g.text(mc.font, first, x + (cell - mc.font.width(first)) / 2, y0 + 22, empty ? 0xFFFF5555 : c.textColor, true);
+            if (second != null) {
+                g.text(mc.font, second, x + (cell - mc.font.width(second)) / 2, y0 + 32, c.textColor, true);
+            }
+            maxH = Math.max(maxH, height);
+            x += cell + 2;
+        }
+        return new HudLayout.Size(x - x0 - 2, maxH);
+    }
+
+    // Totem counter: number drawn over the totem (or just the number when the texture is off)
+    static HudLayout.Size drawTotem(GuiGraphicsExtractor g, int x, int y) {
+        Config c = Config.INSTANCE;
+        Minecraft mc = Minecraft.getInstance();
+        if (!c.totemHud || mc.player == null) return null;
+        if (mc.player.isCreative() || mc.player.isSpectator()) return null;
+        int total = countWhere(mc, s -> s.is(Items.TOTEM_OF_UNDYING), c.totemShulker);
+        String text = Integer.toString(total);
+        int color = total == 0 ? 0xFFFF5555 : 0xFFFFFFFF;
+        if (c.totemTexture) {
+            g.item(Items.TOTEM_OF_UNDYING.getDefaultInstance(), x, y);
+            g.text(mc.font, text, x + 16 - mc.font.width(text), y + 8, color, true);
+        } else {
+            g.text(mc.font, text, x + (16 - mc.font.width(text)) / 2, y + 4, color, true);
+        }
+        return new HudLayout.Size(16, 16);
+    }
+
+    static HudLayout.Size drawTracker(GuiGraphicsExtractor g, int x0, int y0) {
+        Config c = Config.INSTANCE;
+        Minecraft mc = Minecraft.getInstance();
+        if (!c.trackerHud || mc.player == null || c.trackedItems.isEmpty()) return null;
         Font font = mc.font;
 
-        int x = c.trackX;
+        int x = x0;
+        int maxH = 0;
         for (String id : c.trackedItems) {
             Item item = resolve(id);
             if (item == null) continue;
@@ -148,7 +207,7 @@ final class Tracker {
             // trackMode: 0 = total, 1 = stacks + rest, 2 = both
             String stacks = null;
             if (max > 1 && total >= max) {
-                stacks = total / max + " stack" + (total % max == 0 ? "" : " + " + total % max);
+                stacks = total / max + " " + L.t("stack") + (total % max == 0 ? "" : " + " + total % max);
             }
             String first;
             String second = null;
@@ -164,14 +223,16 @@ final class Tracker {
             int height = 22 + (second == null ? 11 : 21);
             int color = total == 0 ? 0xFFFF5555 : c.textColor;
 
-            g.fill(x, c.trackY, x + cell, c.trackY + height, c.backgroundColor);
-            g.fill(x, c.trackY, x + cell, c.trackY + 1, c.accentColor);
-            g.item(icon, x + (cell - 16) / 2, c.trackY + 4);
-            g.text(font, first, x + (cell - font.width(first)) / 2, c.trackY + 22, color, true);
+            g.fill(x, y0, x + cell, y0 + height, c.backgroundColor);
+            g.fill(x, y0, x + cell, y0 + 1, c.accentColor);
+            g.item(icon, x + (cell - 16) / 2, y0 + 4);
+            g.text(font, first, x + (cell - font.width(first)) / 2, y0 + 22, color, true);
             if (second != null) {
-                g.text(font, second, x + (cell - font.width(second)) / 2, c.trackY + 32, color, true);
+                g.text(font, second, x + (cell - font.width(second)) / 2, y0 + 32, color, true);
             }
+            maxH = Math.max(maxH, height);
             x += cell + 2;
         }
+        return x > x0 ? new HudLayout.Size(x - x0 - 2, maxH) : null;
     }
 }

@@ -57,9 +57,9 @@ final class ThemeScreen extends NeonScreen {
         name.setResponder(t -> saveName = t);
         addRenderableWidget(name);
         button(px + 216, py + 205, 130, 20, "Mevcut ayarı kaydet", () -> {
-            String n = saveName.trim().isEmpty() ? "Kayıt " + (Config.INSTANCE.savedPresets.size() + 1) : saveName.trim();
+            String n = saveName.trim().isEmpty() ? L.t("Kayıt") + " " + (Config.INSTANCE.savedPresets.size() + 1) : saveName.trim();
             Presets.saveCurrent(n);
-            status = "Kaydedildi: " + n;
+            status = L.t("Kaydedildi") + ": " + n;
             refilter();
         }, true);
 
@@ -122,12 +122,12 @@ final class ThemeScreen extends NeonScreen {
                 g.text(font, "×", x + cardW - 14, y + 5, 0xFFFF6666, false);
             }
         }
-        if (shown.isEmpty()) g.text(font, "Sonuç yok", px + 22, py + 70, 0xFF9AA0A6, true);
+        if (shown.isEmpty()) g.text(font, L.t("Sonuç yok"), px + 22, py + 70, 0xFF9AA0A6, true);
 
-        String info = "Sayfa " + (page + 1) + "/" + pageCount() + "  ·  " + shown.size() + " tema";
+        String info = L.f("Sayfa %d/%d  ·  %d tema", page + 1, pageCount(), shown.size());
         g.text(font, info, px + 80, py + ph - 24, text(), true);
         if (!status.isEmpty()) g.text(font, status, px + 80, py + ph - 14, accent(), true);
-        g.text(font, "Kayıt adı", px + 22, py + 196, 0xFF9AA0A6, true);
+        g.text(font, L.t("Kayıt adı"), px + 22, py + 196, 0xFF9AA0A6, true);
     }
 
     @Override
@@ -142,11 +142,11 @@ final class ThemeScreen extends NeonScreen {
             Presets.Preset p = shown.get(index);
             if (p.saved() && mx >= x + cardW - 18) {
                 Presets.delete(p.name());
-                status = "Silindi: " + p.name();
+                status = L.t("Silindi") + ": " + p.name();
                 refilter();
             } else {
                 Presets.apply(p);
-                status = "Uygulandı: " + p.name();
+                status = L.t("Uygulandı") + ": " + p.name();
             }
             return true;
         }

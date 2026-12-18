@@ -47,13 +47,9 @@ public class MuqqoClient implements ClientModInitializer {
 
         ClientTooltipComponentCallback.EVENT.register(Previews::client);
 
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("info"), Hud::info);
+        // One renderer draws every movable HUD element (info box, PvP, compass, counters)
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("layout"), HudLayout::render);
 
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("pvp"), PvpHud::render);
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("compass"), Compass::render);
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("tracker"), Tracker::render);
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("pots"), Tracker::renderPots);
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("totems"), Tracker::renderTotems);
 
         // Drop the vanilla item list from shulker tooltips since the grid already shows it
         ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
@@ -70,7 +66,7 @@ public class MuqqoClient implements ClientModInitializer {
                 if (!Config.INSTANCE.foodTooltip) return;
                 FoodProperties food = stack.get(DataComponents.FOOD);
                 if (food == null) return;
-                lines.add(Component.literal(String.format("Açlık +%d  Doygunluk +%.1f",
+                lines.add(Component.literal(L.f("Açlık +%d  Doygunluk +%.1f",
                                 food.nutrition(), food.saturation()))
                         .withColor(Config.INSTANCE.accentColor & 0xFFFFFF));
             });
