@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -33,16 +34,27 @@ public class MuqqoClient implements ClientModInitializer {
         KeyMapping trackKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.muqqo.track", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
 
+        KeyMapping recipeKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.muqqo.recipes", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        Keys.mappings = new KeyMapping[]{settings, toggle, pvpMode, trackKey, recipeKey};
+
+        // Remember which screen is open, so keys only fire where they should
+        ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            Keys.screen = screen;
+            ScreenEvents.remove(screen).register(s -> {
+                if (Keys.screen == s) Keys.screen = null;
+            });
+        });
+        // Remember the item under the mouse in inventories (its tooltip is built every frame while hovering)
+        ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
+            Keys.hovered = stack;
+            Keys.hoveredAt = System.currentTimeMillis();
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Perf.tick(client);
             Cps.poll(client);
-            while (pvpMode.consumeClick()) Perf.togglePvp();
-            while (trackKey.consumeClick()) Tracker.toggleHeld(client);
-            while (settings.consumeClick()) client.gui.setScreen(new SettingsScreen(null));
-            while (toggle.consumeClick()) {
-                Config.INSTANCE.hud = !Config.INSTANCE.hud;
-                Config.save();
-            }
+            Keys.tick(client);
         });
 
         ClientTooltipComponentCallback.EVENT.register(Previews::client);

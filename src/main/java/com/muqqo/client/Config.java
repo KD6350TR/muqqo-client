@@ -75,6 +75,8 @@ public final class Config {
     public java.util.List<java.util.List<String>> mergedGroups = new java.util.ArrayList<>();
     public java.util.List<String> lockedElements = new java.util.ArrayList<>();
     public int compassX = 0;
+    // key combos set in the mod menu: action -> up to 3 GLFW key codes
+    public java.util.Map<String, int[]> keyCombos = new java.util.LinkedHashMap<>();
 
     public boolean trackerHud = true;
     // 0 = total, 1 = stacks + rest, 2 = both

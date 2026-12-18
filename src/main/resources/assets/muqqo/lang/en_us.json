@@ -1,7 +1,8 @@
 {
-  "key.category.muqqo.main": "Muqqo Client",
-  "key.muqqo.settings": "Open settings",
-  "key.muqqo.hud": "Toggle HUD",
-  "key.muqqo.pvpmode": "Toggle PvP mode",
-  "key.muqqo.track": "Add or remove held item from tracker"
+ "key.category.muqqo.main": "Muqqo Client",
+ "key.muqqo.settings": "Open settings",
+ "key.muqqo.hud": "Toggle HUD",
+ "key.muqqo.pvpmode": "Toggle PvP mode",
+ "key.muqqo.track": "Add or remove held item from tracker",
+ "key.muqqo.recipes": "Open recipe menu"
 }

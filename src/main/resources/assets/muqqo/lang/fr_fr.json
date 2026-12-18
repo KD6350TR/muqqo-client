@@ -3,5 +3,6 @@
  "key.muqqo.settings": "Ouvrir les réglages",
  "key.muqqo.hud": "Afficher/masquer le HUD",
  "key.muqqo.pvpmode": "Activer/désactiver le mode PvP",
- "key.muqqo.track": "Suivre l'objet en main"
+ "key.muqqo.track": "Suivre l'objet en main",
+ "key.muqqo.recipes": "Ouvrir le menu des recettes"
 }

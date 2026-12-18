@@ -1,4 +1,4 @@
-# Muqqo Client 0.12.0 (Minecraft 26.4, Fabric)
+# Muqqo Client 0.13.1 (Minecraft 26.4, Fabric)
 
 Tek mod içinde: bilgi HUD'ı, PvP araçları, sayaçlar, önizlemeler, performans ayarları ve tamamen özelleştirilebilir neon menü.
 
@@ -12,6 +12,11 @@ Durum: henüz oyunda tam olarak denenmedi.
 - Menü renkleri HUD renklerinden ayrı ayarlanır
 - Tema kütüphanesi: 100 hazır tema, arama, kendi renk ayarını isimle kaydetme/silme
 - Tüm tuşlar oyunun Tuş Atamaları ekranında (komut yazmak gerekmez)
+
+**Tuşlar ve tarif menüsü**
+- Menüdeki "Tuşlar" sekmesinden her eylem için en fazla 3 tuşluk kısayol atanır (örn. Ctrl + Shift + 0); atanmazsa oyunun Tuş Atamaları'ndaki tuş geçerlidir
+- Tarif menüsü: envanterde bir eşyanın üstündeyken tuşa basınca envanterin yanında panel açılır; eşya arama (yakın isimler dahil), tarifleri gezme, malzemeye tıklayınca onun tarifine geçme, sağ üstteki × ile kapatma
+- Tek oyunculuda tüm tarifler, çok oyunculuda tarif kitabında açık olanlar görünür
 
 **HUD düzenleme**
 - Menü tam ekran; "HUD düzenle" sekmesi (veya Genel'deki düğme) HUD'u oyunun üstünde açar, her öğeyi sürükleyerek taşırsın
@@ -52,3 +57,15 @@ Durum: henüz oyunda tam olarak denenmedi.
 
 **Kaynak paketleri**
 - Modrinth'ten paket arama ve indirme
+
+Henüz yok: 3D Skin Layers.
+
+## Jar nasıl alınır (GitHub, bilgisayara kurulum gerekmez)
+1. github.com'da depo aç ve bu klasörün içindekileri yükle (.github klasörü dahil).
+2. Actions sekmesi > build > bitince "muqqo-client" dosyasını indir.
+   Hata verirse kırmızı adımın çıktısını geliştiriciye gönder.
+3. Zip içindeki jar'ı Fabric API ile birlikte mods klasörüne koy.
+
+"Derleme" = kaynak kodun (yazılı Java dosyaları) oyunun çalıştırabileceği jar dosyasına çevrilmesi. GitHub Actions bunu senin yerine yapar.
+
+Kendi bilgisayarında: JDK 25 ve Gradle ile `gradle build` (çıktı: build/libs).

@@ -3,5 +3,6 @@
  "key.muqqo.settings": "Abrir ajustes",
  "key.muqqo.hud": "Mostrar/ocultar HUD",
  "key.muqqo.pvpmode": "Alternar modo PvP",
- "key.muqqo.track": "Rastrear el objeto en mano"
+ "key.muqqo.track": "Rastrear el objeto en mano",
+ "key.muqqo.recipes": "Abrir menú de recetas"
 }

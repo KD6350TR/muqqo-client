@@ -7,6 +7,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +21,7 @@ import java.util.function.Supplier;
 public class SettingsScreen extends Screen {
     private enum Tab {
         GENEL("Genel"), DUZENLE("HUD düzenle"), BILGI("Saat ve yön"), TAKIP("Eşya sayacı"), SAYAC("Pot sayacı"),
-        TOTEM("Totem sayacı"), PVP("PvP HUD"), KONUM("Hassas konum"), RENKLER("HUD renkleri"), MENU("Menü renkleri"),
+        TOTEM("Totem sayacı"), PVP("PvP HUD"), TUSLAR("Tuşlar"), KONUM("Hassas konum"), RENKLER("HUD renkleri"), MENU("Menü renkleri"),
         ONIZLEME("Önizlemeler"), PERFORMANS("Performans"), PAKETLER("Kaynak paketi");
 
         final String label;
@@ -85,6 +86,8 @@ public class SettingsScreen extends Screen {
     private int row, noteLines, tabStep = 19;
     private String status = "";
     private String trackInput = "";
+    private int capIndex = -1;
+    private final List<Integer> capKeys = new ArrayList<>();
     private EditBox trackBox;
 
     // color picker state
@@ -162,6 +165,28 @@ public class SettingsScreen extends Screen {
                 togglePair("Yön yazısı", () -> c.showDirection, v -> c.showDirection = v, "dir");
                 togglePair("Bakış açısı", () -> c.showAngles, v -> c.showAngles = v, "angles");
                 toggle("Pusula çubuğu", () -> c.compassBar, v -> c.compassBar = v);
+            }
+            case TUSLAR -> {
+                for (int i = 0; i < Keys.ACTIONS.length; i++) {
+                    final int index = i;
+                    int y = nextRow();
+                    label(Keys.LABELS[i], y);
+                    ctls.add(new NeonButton(cx + cw - 190, y, 164, 18, () -> capIndex == index
+                            ? (capKeys.isEmpty() ? L.t("Tuşa bas...") : Keys.comboName(capKeys) + " ...")
+                            : Keys.describe(index), () -> {
+                        capIndex = index;
+                        capKeys.clear();
+                        rebuildWidgets();
+                    }, capIndex == index, 0));
+                    ctls.add(new NeonButton(cx + cw - 22, y, 22, 18, () -> "×", () -> {
+                        Keys.setCombo(index, new ArrayList<>());
+                        capIndex = -1;
+                        rebuildWidgets();
+                    }, false, 0));
+                }
+                note("En fazla 3 tuş birleştirilebilir (örn. Ctrl + Shift + 0).");
+                note("Tuşlara birlikte basılı tut, sonra bırak. Esc: iptal.");
+                note("× atamayı siler, oyunun kendi tuşuna döner.");
             }
             case SAYAC -> {
                 toggle("Eşya sayacı: shulker içindekiler dahil", () -> c.trackShulker, v -> c.trackShulker = v);
@@ -310,6 +335,26 @@ public class SettingsScreen extends Screen {
         idx++;
         c.language = idx >= L.CODES.length ? "auto" : L.CODES[idx];
         Config.save();
+    }
+
+    // While a key binding is being set: collect the keys held down (max 3), commit when all are released
+    private void pollCapture() {
+        if (capIndex < 0) return;
+        long window = minecraft.getWindow().handle();
+        boolean any = false;
+        for (int k = 32; k <= 348; k++) {
+            if (k == 256) continue;
+            if (GLFW.glfwGetKey(window, k) != GLFW.GLFW_PRESS) continue;
+            any = true;
+            int n = Keys.norm(k);
+            if (!capKeys.contains(n) && capKeys.size() < 3) capKeys.add(n);
+        }
+        if (!any && !capKeys.isEmpty()) {
+            Keys.setCombo(capIndex, new ArrayList<>(capKeys));
+            capIndex = -1;
+            capKeys.clear();
+            rebuildWidgets();
+        }
     }
 
     private int nextRow() {
@@ -694,6 +739,13 @@ public class SettingsScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (capIndex >= 0) {
+            // Esc cancels a key capture
+            capIndex = -1;
+            capKeys.clear();
+            rebuildWidgets();
+            return;
+        }
         if (editing != null) {
             // Esc closes the picker first
             editing = null;
@@ -796,6 +848,7 @@ public class SettingsScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g) {
+        pollCapture();
         Config c = Config.INSTANCE;
         int mouseX = (int) g.mouseX();
         int mouseY = (int) g.mouseY();
