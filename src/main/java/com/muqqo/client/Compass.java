@@ -46,7 +46,7 @@ final class Compass {
         int tick = (c.textColor & 0xFFFFFF) | 0x90000000;
         int start = (int) Math.floor((bearing - 90f) / 15f) * 15;
         for (int deg = start; deg <= bearing + 90f; deg += 15) {
-            x = Math.round(center + (deg - bearing) * pixelsPerDegree);
+            int x = Math.round(center + (deg - bearing) * pixelsPerDegree);
             if (x < x0 + 1 || x > x0 + WIDTH - 2) continue;
             int norm = Math.floorMod(deg, 360);
             if (norm % 45 == 0) {

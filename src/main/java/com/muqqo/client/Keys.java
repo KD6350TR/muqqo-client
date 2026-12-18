@@ -139,18 +139,32 @@ final class Keys {
     static void tick(Minecraft mc) {
         if (mc.player == null || mc.level == null) return;
         long window = mc.getWindow().handle();
+        // The mouse is locked to the game view exactly when no screen is open
+        boolean inGame = mc.mouseHandler.isMouseGrabbed();
+        if (inGame) screen = null;
+
         for (int i = 0; i < ACTIONS.length; i++) {
-            if (mappings[i] != null) while (mappings[i].consumeClick()) { /* polled below instead */ }
+            boolean clicked = false;
+            if (mappings[i] != null) {
+                while (mappings[i].consumeClick()) clicked = true;
+            }
             boolean now = allDown(window, effective(i));
-            boolean fire = now && !WAS[i];
+            boolean edge = now && !WAS[i];
             WAS[i] = now;
+
+            // A combo from the menu is polled; otherwise the game's own key works as usual.
+            // Inside inventories the game does not deliver key clicks, so the recipe key is polled there too.
+            boolean hasCombo = !combo(i).isEmpty();
+            boolean fire;
+            if (hasCombo) fire = edge;
+            else if (i == RECIPES && !inGame) fire = edge;
+            else fire = clicked;
             if (!fire) continue;
 
-            boolean inGame = screen == null;
             if (i == RECIPES) {
                 if (inGame || screen instanceof AbstractContainerScreen<?>) {
                     ItemStack item = System.currentTimeMillis() - hoveredAt < 200 ? hovered : ItemStack.EMPTY;
-                    mc.gui.setScreen(new RecipeScreen(screen, item));
+                    mc.gui.setScreen(new RecipeScreen(inGame ? null : screen, item));
                 }
                 continue;
             }
