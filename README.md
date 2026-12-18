@@ -1,8 +1,12 @@
-# Muqqo Client 0.13.1 (Minecraft 26.4, Fabric)
+# Muqqo Client 0.13.2 (Minecraft 26.4, Fabric)
 
 Tek mod içinde: bilgi HUD'ı, PvP araçları, sayaçlar, önizlemeler, performans ayarları ve tamamen özelleştirilebilir neon menü.
 
 Durum: henüz oyunda tam olarak denenmedi.
+
+## İndir
+
+En son sürümü indirmek için [Releases sayfasına](https://github.com/KD6350TR/muqqo-client/releases/latest) gidebilirsin.
 
 ## Özellikler
 
