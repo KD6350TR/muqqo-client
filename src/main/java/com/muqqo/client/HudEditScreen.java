@@ -4,7 +4,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -91,8 +90,8 @@ final class HudEditScreen extends Screen {
         int button = event.button();
         try {
             long window = minecraft.getWindow().handle();
-            boolean left = GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-            boolean right = GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
+            boolean left = Glfw.mouseDown(window, 0);
+            boolean right = Glfw.mouseDown(window, 1);
             if (right && !left) button = 1;
             else if (left && !right) button = 0;
         } catch (Throwable ignored) {

@@ -6,7 +6,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +45,7 @@ final class Keys {
     }
 
     static boolean down(long window, int key) {
-        for (int k : alts(key)) if (GLFW.glfwGetKey(window, k) == GLFW.GLFW_PRESS) return true;
+        for (int k : alts(key)) if (Glfw.keyDown(window, k)) return true;
         return false;
     }
 
@@ -108,7 +107,7 @@ final class Keys {
         }
         if (key >= 290 && key <= 314) return "F" + (key - 289);
         if (key >= 320 && key <= 329) return "Num " + (key - 320);
-        String name = GLFW.glfwGetKeyName(key, 0);
+        String name = Glfw.keyName(key);
         if (name != null && !name.isEmpty()) return name.toUpperCase();
         return "Key " + key;
     }

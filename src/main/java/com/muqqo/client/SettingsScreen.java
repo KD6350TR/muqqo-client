@@ -7,7 +7,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -344,7 +343,7 @@ public class SettingsScreen extends Screen {
         boolean any = false;
         for (int k = 32; k <= 348; k++) {
             if (k == 256) continue;
-            if (GLFW.glfwGetKey(window, k) != GLFW.GLFW_PRESS) continue;
+            if (!Glfw.keyDown(window, k)) continue;
             any = true;
             int n = Keys.norm(k);
             if (!capKeys.contains(n) && capKeys.size() < 3) capKeys.add(n);
