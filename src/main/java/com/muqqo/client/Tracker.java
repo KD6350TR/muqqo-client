@@ -171,7 +171,7 @@ final class Tracker {
         return new HudLayout.Size(x - x0 - 2, maxH);
     }
 
-    // Totem counter: number drawn over the totem (or just the number when the texture is off)
+    // Totem counter: framed box, number drawn over the totem (or just the number when the texture is off)
     static HudLayout.Size drawTotem(GuiGraphicsExtractor g, int x, int y) {
         Config c = Config.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
@@ -180,13 +180,20 @@ final class Tracker {
         int total = countWhere(mc, s -> s.is(Items.TOTEM_OF_UNDYING), c.totemShulker);
         String text = Integer.toString(total);
         int color = total == 0 ? 0xFFFF5555 : 0xFFFFFFFF;
+
+        int size = 20;
+        g.fill(x, y, x + size, y + size, 0xE0000000);
+        g.fill(x, y, x + size, y + 1, c.accentColor);
+        g.fill(x, y + size - 1, x + size, y + size, c.accentColor);
+        g.fill(x, y, x + 1, y + size, c.accentColor);
+        g.fill(x + size - 1, y, x + size, y + size, c.accentColor);
         if (c.totemTexture) {
-            g.item(Items.TOTEM_OF_UNDYING.getDefaultInstance(), x, y);
-            g.text(mc.font, text, x + 16 - mc.font.width(text), y + 8, color, true);
+            g.item(Items.TOTEM_OF_UNDYING.getDefaultInstance(), x + 2, y + 2);
+            g.text(mc.font, text, x + size - 2 - mc.font.width(text), y + size - 10, color, true);
         } else {
-            g.text(mc.font, text, x + (16 - mc.font.width(text)) / 2, y + 4, color, true);
+            g.text(mc.font, text, x + (size - mc.font.width(text)) / 2, y + (size - 8) / 2, color, true);
         }
-        return new HudLayout.Size(16, 16);
+        return new HudLayout.Size(size, size);
     }
 
     static HudLayout.Size drawTracker(GuiGraphicsExtractor g, int x0, int y0) {

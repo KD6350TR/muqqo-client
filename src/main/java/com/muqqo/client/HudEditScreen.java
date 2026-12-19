@@ -35,6 +35,14 @@ final class HudEditScreen extends Screen {
         this.parent = parent;
     }
 
+    private int swapX() {
+        return width - 124;
+    }
+
+    private static boolean in(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
     private String unitAt(double mx, double my) {
         List<Map.Entry<String, HudLayout.Rect>> entries = new ArrayList<>(HudLayout.bounds.entrySet());
         for (int i = entries.size() - 1; i >= 0; i--) {
@@ -86,16 +94,17 @@ final class HudEditScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mx = event.x();
         double my = event.y();
-        // Decide left / right from the mouse state itself, so it does not depend on how the event numbers its buttons
-        int button = event.button();
-        try {
-            long window = minecraft.getWindow().handle();
-            boolean left = Glfw.mouseDown(window, 0);
-            boolean right = Glfw.mouseDown(window, 1);
-            if (right && !left) button = 1;
-            else if (left && !right) button = 0;
-        } catch (Throwable ignored) {
-            // keep the number from the event
+        // "primary" drags, "secondary" opens the menu; the swap switch exists in case the mouse reports them the other way round
+        int raw = event.button();
+        boolean swap = Config.INSTANCE.swapMouse;
+        int button = (raw == 0) != swap ? 0 : 1;
+
+        if (in(mx, my, swapX(), 4, 120, 16)) {
+            Config.INSTANCE.swapMouse = !swap;
+            Config.save();
+            menu.clear();
+            note = L.t("Fare tuşları değiştirildi");
+            return true;
         }
 
         if (!menu.isEmpty()) {
@@ -216,6 +225,11 @@ final class HudEditScreen extends Screen {
         rrect(g, hx, 4, hw, 16, 6, 0xD0101018);
         rrectLine(g, hx, 4, hw, 16, 6, alpha(accent(), 0x90));
         g.text(font, hint, hx + 8, 8, 0xFFE6E8F0, false);
+        boolean swapHover = in(mouseXs, mouseYs, swapX(), 4, 120, 16);
+        rrect(g, swapX(), 4, 120, 16, 6, swapHover ? 0xD0242838 : 0xD0101018);
+        rrectLine(g, swapX(), 4, 120, 16, 6, alpha(accent(), swapHover ? 0xFF : 0x90));
+        String swapLabel = L.t("Fare tuşlarını değiştir");
+        g.text(font, swapLabel, swapX() + 60 - font.width(swapLabel) / 2, 8, 0xFFE6E8F0, false);
         if (!note.isEmpty()) {
             g.text(font, note, (g.guiWidth() - font.width(note)) / 2, 24, accent(), true);
         }

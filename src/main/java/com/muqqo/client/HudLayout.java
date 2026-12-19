@@ -102,10 +102,10 @@ final class HudLayout {
                     cfg().compassX = x - (sw / 2 - 100);
                     cfg().compassY = y;
                 }, () -> true));
-        l.add(new Elem("totem", "Totem sayacı", Tracker::drawTotem, () -> sw / 2 - 8 + cfg().totemX, () -> sh - 47 + cfg().totemY,
+        l.add(new Elem("totem", "Totem sayacı", Tracker::drawTotem, () -> sw / 2 - 10 + cfg().totemX, () -> sh - 51 + cfg().totemY,
                 (x, y) -> {
-                    cfg().totemX = x - (sw / 2 - 8);
-                    cfg().totemY = y - (sh - 47);
+                    cfg().totemX = x - (sw / 2 - 10);
+                    cfg().totemY = y - (sh - 51);
                 }, () -> true));
         return l;
     }

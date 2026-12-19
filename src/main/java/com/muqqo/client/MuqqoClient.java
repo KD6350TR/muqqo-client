@@ -36,7 +36,7 @@ public class MuqqoClient implements ClientModInitializer {
 
         KeyMapping recipeKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.muqqo.recipes", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
-        Keys.mappings = new KeyMapping[]{settings, toggle, pvpMode, trackKey, recipeKey};
+        Keys.recipe = recipeKey;
 
         // Remember which screen is open, so keys only fire where they should
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
@@ -54,6 +54,13 @@ public class MuqqoClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Perf.tick(client);
             Cps.poll(client);
+            while (pvpMode.consumeClick()) Perf.togglePvp();
+            while (trackKey.consumeClick()) Tracker.toggleHeld(client);
+            while (settings.consumeClick()) client.gui.setScreen(new SettingsScreen(null));
+            while (toggle.consumeClick()) {
+                Config.INSTANCE.hud = !Config.INSTANCE.hud;
+                Config.save();
+            }
             Keys.tick(client);
         });
 
